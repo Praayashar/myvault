@@ -61,8 +61,16 @@
         <option value="MF">Mutual Fund (MF)</option>
       </select>
     </div>
-    <div class="form-group"><label>Name / Description</label><input type="text" id="inv-name" placeholder="e.g. SBI FD - 1 Year"></div>
-    <div class="form-group"><label>Bank / Provider</label><input type="text" id="inv-bank" placeholder="e.g. SBI, HDFC, Zerodha"></div>
+    <div class="form-group"><label>Name / Held by</label>
+      <input type="text" id="inv-name" list="mvPeople" autocomplete="off"
+             placeholder="Tap to pick, or type anything">
+    </div>
+    <div class="form-group"><label>Bank / Provider</label>
+      <input type="text" id="inv-bank" list="mvBanks" autocomplete="off"
+             placeholder="Tap to pick, or type anything">
+    </div>
+    <datalist id="mvPeople">{% for n in mv_people() %}<option value="{{ n }}">{% endfor %}</datalist>
+    <datalist id="mvBanks">{% for b in mv_banks() %}<option value="{{ b }}">{% endfor %}</datalist>
     <div class="form-group"><label>Principal Amount (₹)</label><input type="number" id="inv-principal" placeholder="0.00"></div>
     <div class="form-group"><label>Interest Rate (%)</label><input type="number" id="inv-rate" placeholder="e.g. 7.5" step="0.1"></div>
     <div class="form-group"><label>Start Date</label><input type="date" id="inv-start"></div>
@@ -118,6 +126,7 @@
           {% if inv.deposit_number %}<span class="detail-pill">No: {{ inv.deposit_number }}</span>{% endif %}
           {% if inv.start_date %}<span class="detail-pill">Start: {{ inv.start_date.strftime('%d %b %Y') }}</span>{% endif %}
           {% if inv.maturity_date %}<span class="detail-pill {{ 'pill-red' if days_left and days_left <= 30 else '' }}">Matures: {{ inv.maturity_date.strftime('%d %b %Y') }}{% if days_left is not none %} ({{ days_left }}d){% endif %}</span>{% endif %}
+          {% if inv.start_date and inv.maturity_date %}<span class="detail-pill">Term: {{ term_label(inv.start_date, inv.maturity_date) }}</span>{% endif %}
           {% if inv.is_cumulative %}
             {% if inv.maturity_amount %}<span class="detail-pill pill-green">Maturity: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
           {% else %}
@@ -297,6 +306,37 @@ function closeInvForm() {
 document.getElementById('showAddInv').addEventListener('click', openInvForm);
 document.getElementById('cancelInv').addEventListener('click', closeInvForm);
 
+// Term in completed quarters and leftover days, matching routes/investments.py.
+// A decimal number of years disagrees with the figure on the FD receipt.
+function mvAddMonths(d, n) {
+  const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+  const last = new Date(y, m + n + 1, 0).getDate();   // last day of target month
+  return new Date(y, m + n, Math.min(day, last));
+}
+function mvTerm(startStr, matStr) {
+  const start = new Date(startStr + 'T00:00:00');
+  const mat = new Date(matStr + 'T00:00:00');
+  if (!(mat > start)) return null;
+  const DAY = 24 * 3600 * 1000;
+  const totalDays = Math.round((mat - start) / DAY);
+  let quarters = 0, cursor = start;
+  for (;;) {
+    const nxt = mvAddMonths(cursor, 3);
+    if (nxt > mat) break;
+    cursor = nxt; quarters += 1;
+  }
+  const leftoverDays = Math.round((mat - cursor) / DAY);
+  const months = quarters * 3 + Math.floor(leftoverDays * 12 / 365);
+  const yrs = Math.floor(months / 12), mths = months % 12;
+  const bits = [];
+  if (yrs) bits.push(yrs + ' year' + (yrs === 1 ? '' : 's'));
+  if (mths) bits.push(mths + ' month' + (mths === 1 ? '' : 's'));
+  const label = bits.length
+    ? bits.join(' ') + ', ' + totalDays.toLocaleString('en-IN') + ' days'
+    : totalDays + ' day' + (totalDays === 1 ? '' : 's');
+  return { quarters, leftoverDays, totalDays, label };
+}
+
 // Live working so the figure can be checked against the FD receipt before saving
 function recalcInv() {
   const P = parseFloat(document.getElementById('inv-principal').value) || 0;
@@ -321,12 +361,18 @@ function recalcInv() {
       txt.innerHTML = 'Add the start and maturity dates and the maturity amount will be worked out.';
       return;
     }
-    const years = (new Date(mat) - new Date(start)) / (365 * 24 * 3600 * 1000);
-    if (years <= 0) { txt.innerHTML = 'Maturity date must be after the start date.'; return; }
-    const A = P * Math.pow(1 + r / 400, 4 * years);
+    const term = mvTerm(start, mat);
+    if (!term) { txt.innerHTML = 'Maturity date must be after the start date.'; return; }
+    // Same method as the server: compound each completed quarter, then
+    // simple interest on the leftover days.
+    let A = P * Math.pow(1 + r / 400, term.quarters);
+    if (term.leftoverDays) A *= (1 + r * term.leftoverDays / 36500);
     txt.innerHTML = '<strong>At maturity: ' + fmt(A) + '</strong><br>' +
       '<span style="color:var(--text-muted);font-size:13px;">Interest ' + fmt(A - P) +
-      ' over ' + years.toFixed(1) + ' years, compounded quarterly</span>';
+      ' over ' + term.label + '<br>' + term.quarters + ' quarters compounded' +
+      (term.leftoverDays ? ' plus ' + term.leftoverDays + ' day' +
+        (term.leftoverDays === 1 ? '' : 's') + ' simple interest' : '') +
+      '</span>';
   } else {
     const per = { monthly: 12, quarterly: 4, half_yearly: 2, annual: 1 }[payout];
     const label = { monthly: 'every month', quarterly: 'every quarter',

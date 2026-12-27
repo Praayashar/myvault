@@ -13,7 +13,11 @@
         <option>Demat Account</option><option>Broker Account</option><option>Wallet</option><option>Other</option>
       </select>
     </div>
-    <div class="form-group"><label>Bank / Provider Name</label><input type="text" id="ac-name" placeholder="e.g. SBI, HDFC Bank, Zerodha"></div>
+    <div class="form-group"><label>Bank / Provider Name</label>
+      <input type="text" id="ac-name" list="mvBanks" autocomplete="off"
+             placeholder="Tap to pick, or type anything">
+    </div>
+    <datalist id="mvBanks">{% for b in mv_banks() %}<option value="{{ b }}">{% endfor %}</datalist>
     <div class="form-group"><label>Account Number</label><input type="text" id="ac-number" placeholder="Optional"></div>
     <div class="form-group"><label>IFSC Code</label><input type="text" id="ac-ifsc" placeholder="Optional"></div>
     <div class="form-group"><label>Branch</label><input type="text" id="ac-branch" placeholder="Optional"></div>

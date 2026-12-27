@@ -110,6 +110,9 @@ def create_app():
                 "setup message instead of answering."
             )
 
+    import suggestions
+    suggestions.register(app)
+
     @app.context_processor
     def inject_globals():
         return dict(config=app.config, csrf_token=generate_csrf)

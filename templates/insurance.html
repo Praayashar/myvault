@@ -11,7 +11,11 @@
     <div class="form-group"><label>Type</label>
       <select id="ins-type"><option>Life</option><option>Health</option><option>Vehicle</option><option>Home</option><option>Other</option></select>
     </div>
-    <div class="form-group"><label>Provider</label><input type="text" id="ins-provider" placeholder="e.g. LIC, HDFC Ergo"></div>
+    <div class="form-group"><label>Provider</label>
+      <input type="text" id="ins-provider" list="mvInsurers" autocomplete="off"
+             placeholder="Tap to pick, or type anything">
+    </div>
+    <datalist id="mvInsurers">{% for i in mv_insurers() %}<option value="{{ i }}">{% endfor %}</datalist>
     <div class="form-group"><label>Policy Number</label><input type="text" id="ins-policy" placeholder="Optional"></div>
     <div class="form-group"><label>Premium Amount (₹)</label><input type="number" id="ins-premium" placeholder="0.00"></div>
     <div class="form-group"><label>Premium Due Date</label><input type="date" id="ins-due"></div>

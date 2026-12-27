@@ -34,6 +34,7 @@ def index():
                      0 <= (i.maturity_date - today).days <= 30]
 
     return render_template('investments.html',
+        term_label=term_label,
         today=today, fds=fds, rds=rds, mfs=mfs,
         total_invested=total_invested,
         total_maturity=total_maturity,
@@ -48,26 +49,80 @@ def index():
 PAYOUT_TYPES = ('cumulative', 'monthly', 'quarterly', 'half_yearly', 'annual')
 
 
+def add_months(d, n):
+    """Add n months, clamping to the end of a short month.
+
+    31 January plus one month is 28 or 29 February, not 3 March.
+    """
+    import calendar
+    y = d.year + (d.month - 1 + n) // 12
+    m = (d.month - 1 + n) % 12 + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def term_breakdown(start, maturity):
+    """Split the term into completed quarters and the leftover days.
+
+    Returns (quarters, leftover_days, total_days, years, months). Banks pay
+    compound interest for each quarter the deposit actually completes, then
+    simple interest on whatever days remain. Treating the term as a decimal
+    number of years, which is what this used to do, quietly disagrees with
+    the figure printed on the FD receipt.
+    """
+    if not start or not maturity or maturity <= start:
+        return 0, 0, 0, 0, 0
+    total_days = (maturity - start).days
+    quarters, cursor = 0, start
+    while True:
+        nxt = add_months(cursor, 3)
+        if nxt > maturity:
+            break
+        cursor = nxt
+        quarters += 1
+    leftover_days = (maturity - cursor).days
+    months = quarters * 3 + (leftover_days * 12) // 365
+    years = months // 12
+    return quarters, leftover_days, total_days, years, months % 12
+
+
+def term_label(start, maturity):
+    """Human wording for the term: '3 years 7 months, 1,310 days'."""
+    q, rd, total, yrs, mths = term_breakdown(start, maturity)
+    if not total:
+        return ''
+    parts = []
+    if yrs:
+        parts.append(f"{yrs} year" + ("s" if yrs != 1 else ""))
+    if mths:
+        parts.append(f"{mths} month" + ("s" if mths != 1 else ""))
+    if not parts:
+        parts.append(f"{total} day" + ("s" if total != 1 else ""))
+        return parts[0]
+    return f"{' '.join(parts)}, {total:,} days"
+
+
 def _maturity_for(principal, rate, start, maturity, payout_type):
-    """Work out the maturity amount.
+    """Maturity amount, worked out the way an Indian bank works it out.
 
-    Two corrections over the original version:
+    Compound quarterly for every completed quarter, then simple interest on
+    the remaining days:
 
-    1. Indian bank FDs and RDs compound QUARTERLY, not annually. The old
-       formula used (1 + r/100) ** years, which understates every cumulative
-       deposit. On 10 lakh at 6.4% over four years that was about Rs 7,300 short.
+        A = P x (1 + r/400) ^ quarters x (1 + r x days / 36500)
 
-    2. A payout deposit (quarterly, monthly and so on) has no maturity amount
-       beyond the principal. The interest was handed over as it was earned.
+    A payout deposit has no maturity amount beyond the principal, since the
+    interest was handed over as it was earned.
     """
     if payout_type != 'cumulative':
         return principal
     if not (rate and maturity and start):
         return None
-    years = (maturity - start).days / 365.0
-    if years <= 0:
+    quarters, leftover_days, total_days, _, _ = term_breakdown(start, maturity)
+    if total_days <= 0:
         return None
-    return round(principal * ((1 + rate / 400.0) ** (4 * years)), 2)
+    amount = principal * ((1 + rate / 400.0) ** quarters)
+    if leftover_days:
+        amount *= (1 + rate * leftover_days / 36500.0)
+    return round(amount, 2)
 
 
 def _apply_fields(inv, data):
