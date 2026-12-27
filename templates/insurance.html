@@ -52,6 +52,7 @@
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
           {% if p.premium_amount %}<div class="item-amount">₹{{ "{:,.0f}".format(p.premium_amount) }}</div>{% endif %}
           {% if p.sum_insured %}<div class="item-sub">Cover: ₹{{ "{:,.0f}".format(p.sum_insured) }}</div>{% endif %}
+          <button class="btn-sm btn-outline" onclick="editIns({{ p.id }})">Edit</button>
           <button class="del-btn" onclick="deleteIns({{ p.id }})">✕</button>
         </div>
       </div>
@@ -92,5 +93,25 @@ async function deleteIns(id) {
   const res = await fetch('/insurance/delete/' + id, { method:'POST' });
   if ((await res.json()).success) document.getElementById('ins-' + id).remove();
 }
+
+// ---- edit support (insurance) ----
+const MVMAP_editIns = {"type": "ins-type", "provider": "ins-provider", "policy_number": "ins-policy", "premium_amount": "ins-premium", "premium_due_date": "ins-due", "sum_insured": "ins-sum", "nominee": "ins-nominee", "notes": "ins-notes"};
+async function editIns(id) {
+  await window.mvStartEdit('insurance', id, MVMAP_editIns, {"form": "addInsForm", "button": "showAddIns", "submit": "submitIns", "cancel": "cancelIns"});
+}
+(function () {
+  const submitEl = document.getElementById('submitIns');
+  const cancelEl = document.getElementById('cancelIns');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

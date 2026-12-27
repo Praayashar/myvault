@@ -44,9 +44,10 @@ def create_app():
     from routes.reports import reports
     from routes.cron import cron
     from routes.business import business
+    from routes.edit import edit_bp
 
     for bp in (auth, main, finance, bills, investments, life,
-               vault, family, ai, reports, cron, business):
+               vault, family, ai, reports, cron, business, edit_bp):
         app.register_blueprint(bp)
 
     # The cron endpoints are machine-to-machine (Google Apps Script) and carry
@@ -76,6 +77,18 @@ def create_app():
                         ADD COLUMN IF NOT EXISTS reset_token VARCHAR(100),
                         ADD COLUMN IF NOT EXISTS reset_token_expiry TIMESTAMP;
                     """))
+                    # Deposit number and payout type, added Dec 2026.
+                    # Existing rows default to cumulative, which matches how
+                    # they were entered, so nothing already saved changes.
+                    conn.execute(db.text("""
+                        ALTER TABLE investments
+                        ADD COLUMN IF NOT EXISTS deposit_number VARCHAR(60),
+                        ADD COLUMN IF NOT EXISTS payout_type VARCHAR(20) DEFAULT 'cumulative';
+                    """))
+                    conn.execute(db.text(
+                        "UPDATE investments SET payout_type = 'cumulative' "
+                        "WHERE payout_type IS NULL;"
+                    ))
                     conn.commit()
                 logger.info("Column migration complete")
             except Exception as e:

@@ -195,7 +195,8 @@
           </div>
           {% endif %}
         </div>
-        <button class="del-btn" onclick="deleteBiz({{ e.id }})" title="Delete">✕</button>
+        <button class="btn-sm btn-outline" onclick="editBiz({{ e.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteBiz({{ e.id }})" title="Delete">✕</button>
       </div>
       {% endfor %}
     {% else %}
@@ -271,5 +272,25 @@ async function deleteBiz(id) {
   const res = await fetch('/business/delete/' + id, { method: 'POST' });
   if ((await res.json()).success) document.getElementById('biz-' + id).remove();
 }
+
+// ---- edit support (businessexpense) ----
+const MVMAP_editBiz = {"vendor_name": "biz-vendor", "category": "biz-category", "taxable_value": "biz-taxable", "gst_rate": "biz-rate", "supply_type": "biz-supply", "vendor_gstin": "biz-gstin", "invoice_number": "biz-invoice", "date": "biz-date", "payment_mode": "biz-payment", "claim_input_credit": "biz-claim", "notes": "biz-notes"};
+async function editBiz(id) {
+  await window.mvStartEdit('businessexpense', id, MVMAP_editBiz, {"form": "addBizForm", "button": "showAddBiz", "submit": "submitBiz", "cancel": "cancelBiz"});
+}
+(function () {
+  const submitEl = document.getElementById('submitBiz');
+  const cancelEl = document.getElementById('cancelBiz');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

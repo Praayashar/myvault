@@ -125,7 +125,8 @@
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
             <div class="item-amount text-red">-₹{{ "{:,.0f}".format(exp.amount) }}</div>
-            <button class="del-btn" onclick="deleteExpense({{ exp.id }})">✕</button>
+            <button class="btn-sm btn-outline" onclick="editExpense({{ exp.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteExpense({{ exp.id }})">✕</button>
           </div>
         </div>
         {% endfor %}
@@ -190,7 +191,8 @@
           <span class="item-title">{{ b.category }}</span>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="text-muted" style="font-size:12px;">₹{{ "{:,.0f}".format(b.spent) }} / ₹{{ "{:,.0f}".format(b.limit) }}</span>
-            <button class="del-btn" onclick="deleteBudget({{ b.id }})">✕</button>
+            <button class="btn-sm btn-outline" onclick="editBudget({{ b.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteBudget({{ b.id }})">✕</button>
           </div>
         </div>
         <div class="progress-bar">
@@ -357,5 +359,45 @@ new Chart(document.getElementById('monthlyChart'), {
   },
   options: { ...chartOpts, plugins: { legend: { display: true } } }
 });
+
+// ---- edit support (expense) ----
+const MVMAP_editExpense = {"amount": "exp-amount", "category": "exp-category", "payment_method": "exp-payment", "description": "exp-desc", "notes": "exp-notes", "date": "exp-date", "is_recurring": "exp-recurring"};
+async function editExpense(id) {
+  await window.mvStartEdit('expense', id, MVMAP_editExpense, {"form": "addExpenseForm", "button": "showAddExpense", "submit": "submitExpense", "cancel": "cancelExpense"});
+}
+(function () {
+  const submitEl = document.getElementById('submitExpense');
+  const cancelEl = document.getElementById('cancelExpense');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
+
+// ---- edit support (budget) ----
+const MVMAP_editBudget = {"category": "bud-category", "monthly_limit": "bud-limit"};
+async function editBudget(id) {
+  await window.mvStartEdit('budget', id, MVMAP_editBudget, {"form": "addBudgetForm", "button": "showAddBudget", "submit": "submitBudget", "cancel": "cancelBudget"});
+}
+(function () {
+  const submitEl = document.getElementById('submitBudget');
+  const cancelEl = document.getElementById('cancelBudget');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

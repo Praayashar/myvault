@@ -31,7 +31,8 @@
         <div class="item-title">🚗 {{ v.name }}</div>
         {% if v.registration_number %}<div class="item-sub">{{ v.registration_number }}</div>{% endif %}
       </div>
-      <button class="del-btn" onclick="deleteVehicle({{ v.id }})">✕</button>
+      <button class="btn-sm btn-outline" onclick="editVehicle({{ v.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteVehicle({{ v.id }})">✕</button>
     </div>
     <div class="inv-details">
       {% if v.insurance_expiry %}
@@ -88,6 +89,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <div class="item-amount text-red">₹{{ "{:,.0f}".format(log.amount) }}</div>
+          <button class="btn-sm btn-outline" onclick="editFuel({{ log.id }})">Edit</button>
           <button class="del-btn" onclick="deleteFuel({{ log.id }})">✕</button>
         </div>
       </div>
@@ -134,5 +136,45 @@ document.getElementById('submitFuel').addEventListener('click', async () => {
 async function deleteFuel(id) {
   if ((await (await fetch('/vehicle/fuel/delete/' + id, {method:'POST'})).json()).success) document.getElementById('fuel-' + id).remove();
 }
+
+// ---- edit support (vehicle) ----
+const MVMAP_editVehicle = {"name": "v-name", "registration_number": "v-reg", "insurance_expiry": "v-insurance", "puc_expiry": "v-puc", "last_service_date": "v-service", "current_km": "v-km", "next_service_km": "v-next-km", "notes": "v-notes"};
+async function editVehicle(id) {
+  await window.mvStartEdit('vehicle', id, MVMAP_editVehicle, {"form": "addVehicleForm", "button": "showAddVehicle", "submit": "submitVehicle", "cancel": "cancelVehicle"});
+}
+(function () {
+  const submitEl = document.getElementById('submitVehicle');
+  const cancelEl = document.getElementById('cancelVehicle');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
+
+// ---- edit support (fuel) ----
+const MVMAP_editFuel = {"amount": "f-amount", "litres": "f-litres", "km_reading": "f-km", "date": "f-date"};
+async function editFuel(id) {
+  await window.mvStartEdit('fuel', id, MVMAP_editFuel, {"form": "addFuelForm", "button": "showAddFuel", "submit": "submitFuel", "cancel": "cancelFuel"});
+}
+(function () {
+  const submitEl = document.getElementById('submitFuel');
+  const cancelEl = document.getElementById('cancelFuel');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

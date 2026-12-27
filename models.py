@@ -92,9 +92,60 @@ class Investment(db.Model):
     maturity_date = db.Column(db.Date)
     maturity_amount = db.Column(db.Float)
     bank_name = db.Column(db.String(100))
+    deposit_number = db.Column(db.String(60))      # FD / RD receipt or account number
+
+    # How the interest reaches you.
+    #   cumulative  - interest is reinvested, you get a larger sum at maturity
+    #   quarterly / monthly / half_yearly / annual - interest is paid out as it
+    #     is earned, so at maturity you get the principal back and nothing more
+    payout_type = db.Column(db.String(20), default='cumulative')
+
     notes = db.Column(db.Text)
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    PAYOUTS_PER_YEAR = {'monthly': 12, 'quarterly': 4, 'half_yearly': 2, 'annual': 1}
+
+    @property
+    def is_cumulative(self):
+        return (self.payout_type or 'cumulative') == 'cumulative'
+
+    @property
+    def payout_amount(self):
+        """Interest paid out each period. 0 for a cumulative deposit."""
+        n = self.PAYOUTS_PER_YEAR.get(self.payout_type)
+        if not n or not self.interest_rate or not self.principal:
+            return 0
+        return round(self.principal * (self.interest_rate / 100.0) / n, 2)
+
+    @property
+    def payout_label(self):
+        return {'monthly': 'every month', 'quarterly': 'every quarter',
+                'half_yearly': 'every 6 months', 'annual': 'every year'
+                }.get(self.payout_type, '')
+
+    @property
+    def payouts_over_term(self):
+        n = self.PAYOUTS_PER_YEAR.get(self.payout_type)
+        if not n or not self.start_date or not self.maturity_date:
+            return 0
+        years = (self.maturity_date - self.start_date).days / 365.0
+        return int(years * n)
+
+    @property
+    def total_payout_interest(self):
+        return round(self.payout_amount * self.payouts_over_term, 2)
+
+    @property
+    def amount_at_maturity(self):
+        """What actually lands in the bank on the maturity date.
+
+        For a payout deposit that is the principal alone - the interest was
+        already paid out quarter by quarter and must not be counted twice.
+        """
+        if self.is_cumulative:
+            return self.maturity_amount or self.principal
+        return self.principal
 
 class SavingsGoal(db.Model):
     __tablename__ = 'savings_goals'

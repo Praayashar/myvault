@@ -38,6 +38,7 @@
       <div class="emi-card" id="emi-{{ emi.id }}">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <div class="item-title">{{ emi.name }}</div>
+          <button class="btn-sm btn-outline" onclick="editEmi({{ emi.id }})">Edit</button>
           <button class="del-btn" onclick="deleteEmi({{ emi.id }})">✕</button>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
@@ -102,5 +103,25 @@ async function deleteEmi(id) {
   const res = await fetch('/emi/delete/' + id, { method:'POST' });
   if ((await res.json()).success) document.getElementById('emi-' + id).remove();
 }
+
+// ---- edit support (emi) ----
+const MVMAP_editEmi = {"name": "emi-name", "total_amount": "emi-total", "emi_amount": "emi-amount", "total_installments": "emi-total-inst", "paid_installments": "emi-paid", "due_date": "emi-due", "start_date": "emi-start", "notes": "emi-notes"};
+async function editEmi(id) {
+  await window.mvStartEdit('emi', id, MVMAP_editEmi, {"form": "addEmiForm", "button": "showAddEmi", "submit": "submitEmi", "cancel": "cancelEmi"});
+}
+(function () {
+  const submitEl = document.getElementById('submitEmi');
+  const cancelEl = document.getElementById('cancelEmi');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

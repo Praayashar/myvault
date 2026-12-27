@@ -80,6 +80,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <div class="item-amount text-red">₹{{ "{:,.0f}".format(exp.amount) }}</div>
+          <button class="btn-sm btn-outline" onclick="editTE({{ exp.id }})">Edit</button>
           <button class="del-btn" onclick="deleteTE({{ exp.id }})">✕</button>
         </div>
       </div>
@@ -106,5 +107,25 @@ document.getElementById('submitTE').addEventListener('click', async () => {
 async function deleteTE(id) {
   if ((await (await fetch('/trips/expense/delete/' + id, {method:'POST'})).json()).success) document.getElementById('te-' + id).remove();
 }
+
+// ---- edit support (tripexpense) ----
+const MVMAP_editTE = {"category": "te-cat", "description": "te-desc", "amount": "te-amount", "date": "te-date"};
+async function editTE(id) {
+  await window.mvStartEdit('tripexpense', id, MVMAP_editTE, {"form": "addTEForm", "button": "showAddTE", "submit": "submitTE", "cancel": "cancelTE"});
+}
+(function () {
+  const submitEl = document.getElementById('submitTE');
+  const cancelEl = document.getElementById('cancelTE');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

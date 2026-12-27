@@ -41,6 +41,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           {% if log.amount %}<div class="item-amount text-red">₹{{ "{:,.0f}".format(log.amount) }}</div>{% endif %}
+          <button class="btn-sm btn-outline" onclick="editGas({{ log.id }})">Edit</button>
           <button class="del-btn" onclick="deleteGas({{ log.id }})">✕</button>
         </div>
       </div>
@@ -66,5 +67,25 @@ document.getElementById('submitGas').addEventListener('click', async () => {
 async function deleteGas(id) {
   if ((await (await fetch('/gas/delete/' + id, {method:'POST'})).json()).success) document.getElementById('gas-' + id).remove();
 }
+
+// ---- edit support (gas) ----
+const MVMAP_editGas = {"amount": "g-amount", "date": "g-date", "notes": "g-notes"};
+async function editGas(id) {
+  await window.mvStartEdit('gas', id, MVMAP_editGas, {"form": "addGasForm", "button": "showAddGas", "submit": "submitGas", "cancel": "cancelGas"});
+}
+(function () {
+  const submitEl = document.getElementById('submitGas');
+  const cancelEl = document.getElementById('cancelGas');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

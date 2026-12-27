@@ -20,6 +20,21 @@
       <div class="stat-value {{ 'green' if expected_returns >= 0 else 'red' }}">₹{{ "{:,.0f}".format(expected_returns) }}</div>
     </div>
   </div>
+  {% if total_payout_interest %}
+  <div class="section-card" style="margin-top:-4px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-weight:600;">Interest paid out</div>
+        <div style="font-size:12px;color:var(--text-muted);">
+          Already reaching the bank account, so it is not counted in Returns above
+        </div>
+      </div>
+      <div style="font-weight:700;color:var(--green-dark);white-space:nowrap;">
+        ₹{{ "{:,.0f}".format(total_payout_interest) }}
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- Maturing Soon Alert -->
   {% if maturing_soon %}
@@ -28,7 +43,7 @@
     {% for inv in maturing_soon %}
     <div class="alert-item">
       <span>{{ inv.name }} ({{ inv.type }})</span>
-      <span class="text-red">{{ (inv.maturity_date - today).days }}d · ₹{{ "{:,.0f}".format(inv.maturity_amount or inv.principal) }}</span>
+      <span class="text-red">{{ (inv.maturity_date - today).days }}d · ₹{{ "{:,.0f}".format(inv.amount_at_maturity) }}</span>
     </div>
     {% endfor %}
   </div>
@@ -52,7 +67,22 @@
     <div class="form-group"><label>Interest Rate (%)</label><input type="number" id="inv-rate" placeholder="e.g. 7.5" step="0.1"></div>
     <div class="form-group"><label>Start Date</label><input type="date" id="inv-start"></div>
     <div class="form-group"><label>Maturity Date</label><input type="date" id="inv-maturity"></div>
-    <div class="form-group"><label>Maturity Amount (₹) <span class="text-muted">(auto-calculated if blank)</span></label><input type="number" id="inv-mat-amount" placeholder="Optional"></div>
+    <div class="form-group"><label>Deposit / Account Number</label><input type="text" id="inv-deposit" placeholder="From the FD receipt"></div>
+    <div class="form-group"><label>Interest Payout</label>
+      <select id="inv-payout">
+        <option value="cumulative">Cumulative (reinvested, paid at maturity)</option>
+        <option value="quarterly">Quarterly payout</option>
+        <option value="monthly">Monthly payout</option>
+        <option value="half_yearly">Half-yearly payout</option>
+        <option value="annual">Yearly payout</option>
+      </select>
+    </div>
+
+    <div class="section-card" id="inv-calc" style="margin:0 0 14px;background:var(--green-pale,#EAF3EC);">
+      <div id="inv-calc-text" style="font-size:14px;"></div>
+    </div>
+
+    <div class="form-group" id="inv-mat-wrap"><label>Maturity Amount (₹) <span class="text-muted">(leave blank to calculate)</span></label><input type="number" id="inv-mat-amount" placeholder="Optional"></div>
     <div class="form-group"><label>Notes</label><input type="text" id="inv-notes" placeholder="Optional"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
       <button class="btn-outline" id="cancelInv">Cancel</button>
@@ -85,12 +115,25 @@
           </div>
         </div>
         <div class="inv-details">
+          {% if inv.deposit_number %}<span class="detail-pill">No: {{ inv.deposit_number }}</span>{% endif %}
           {% if inv.start_date %}<span class="detail-pill">Start: {{ inv.start_date.strftime('%d %b %Y') }}</span>{% endif %}
           {% if inv.maturity_date %}<span class="detail-pill {{ 'pill-red' if days_left and days_left <= 30 else '' }}">Matures: {{ inv.maturity_date.strftime('%d %b %Y') }}{% if days_left is not none %} ({{ days_left }}d){% endif %}</span>{% endif %}
-          {% if inv.maturity_amount %}<span class="detail-pill pill-green">Maturity: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
+          {% if inv.is_cumulative %}
+            {% if inv.maturity_amount %}<span class="detail-pill pill-green">Maturity: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
+          {% else %}
+            <span class="detail-pill pill-green">₹{{ "{:,.0f}".format(inv.payout_amount) }} {{ inv.payout_label }}</span>
+            <span class="detail-pill">Principal back at maturity</span>
+          {% endif %}
         </div>
+        {% if not inv.is_cumulative and inv.total_payout_interest %}
+        <div class="item-sub" style="margin-top:4px;">
+          Interest over the full term: ₹{{ "{:,.0f}".format(inv.total_payout_interest) }}
+          ({{ inv.payouts_over_term }} payouts)
+        </div>
+        {% endif %}
         {% if inv.notes %}<div class="item-sub" style="margin-top:4px;">📝 {{ inv.notes }}</div>{% endif %}
         <div class="inv-actions">
+          <button class="btn-sm btn-outline" onclick="editInv({{ inv.id }})">Edit</button>
           {% if inv.is_active %}<button class="btn-sm btn-outline" onclick="closeInv({{ inv.id }})">Mark Closed</button>{% endif %}
           <button class="del-btn" onclick="deleteInv({{ inv.id }})">✕</button>
         </div>
@@ -115,10 +158,17 @@
           <div class="item-amount text-green">₹{{ "{:,.0f}".format(inv.principal) }}/mo</div>
         </div>
         <div class="inv-details">
+          {% if inv.deposit_number %}<span class="detail-pill">No: {{ inv.deposit_number }}</span>{% endif %}
           {% if inv.maturity_date %}<span class="detail-pill {{ 'pill-red' if days_left and days_left <= 30 else '' }}">Matures: {{ inv.maturity_date.strftime('%d %b %Y') }}</span>{% endif %}
-          {% if inv.maturity_amount %}<span class="detail-pill pill-green">Expected: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
+          {% if inv.is_cumulative %}
+            {% if inv.maturity_amount %}<span class="detail-pill pill-green">Expected: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
+          {% else %}
+            <span class="detail-pill pill-green">₹{{ "{:,.0f}".format(inv.payout_amount) }} {{ inv.payout_label }}</span>
+          {% endif %}
         </div>
+        {% if inv.notes %}<div class="item-sub" style="margin-top:4px;">📝 {{ inv.notes }}</div>{% endif %}
         <div class="inv-actions">
+          <button class="btn-sm btn-outline" onclick="editInv({{ inv.id }})">Edit</button>
           {% if inv.is_active %}<button class="btn-sm btn-outline" onclick="closeInv({{ inv.id }})">Mark Closed</button>{% endif %}
           <button class="del-btn" onclick="deleteInv({{ inv.id }})">✕</button>
         </div>
@@ -143,6 +193,7 @@
         </div>
         {% if inv.notes %}<div class="item-sub">📝 {{ inv.notes }}</div>{% endif %}
         <div class="inv-actions">
+          <button class="btn-sm btn-outline" onclick="editInv({{ inv.id }})">Edit</button>
           {% if inv.is_active %}<button class="btn-sm btn-outline" onclick="closeInv({{ inv.id }})">Mark Exited</button>{% endif %}
           <button class="del-btn" onclick="deleteInv({{ inv.id }})">✕</button>
         </div>
@@ -190,6 +241,7 @@
         <div class="inv-actions">
           <input type="number" placeholder="Update saved amount" id="goal-upd-{{ g.id }}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;">
           <button class="btn-sm btn-outline" onclick="updateGoal({{ g.id }})">Update</button>
+          <button class="btn-sm btn-outline" onclick="editGoal({{ g.id }})">Edit</button>
           <button class="del-btn" onclick="deleteGoal({{ g.id }})">✕</button>
         </div>
       </div>
@@ -218,21 +270,119 @@ document.querySelectorAll('[data-itab]').forEach(tab => {
   });
 });
 
-// Add form toggle
-document.getElementById('showAddInv').addEventListener('click', () => {
+// ---------------------------------------------------------------------
+// One form, two jobs. editingId is null when adding, an id when editing,
+// so the Add form and an Edit form cannot drift apart over time.
+// ---------------------------------------------------------------------
+let editingId = null;
+
+function openInvForm() {
   document.getElementById('showAddInv').classList.add('hidden');
   document.getElementById('addInvForm').classList.remove('hidden');
-});
-document.getElementById('cancelInv').addEventListener('click', () => {
+  recalcInv();
+}
+function closeInvForm() {
+  editingId = null;
   document.getElementById('showAddInv').classList.remove('hidden');
   document.getElementById('addInvForm').classList.add('hidden');
-});
-document.getElementById('submitInv').addEventListener('click', async () => {
-  const name = document.getElementById('inv-name').value;
+  document.getElementById('submitInv').textContent = 'Add';
+  ['inv-name','inv-bank','inv-principal','inv-rate','inv-start','inv-maturity',
+   'inv-mat-amount','inv-deposit','inv-notes'].forEach(id =>
+     document.getElementById(id).value = '');
+  document.getElementById('inv-type').value = 'FD';
+  document.getElementById('inv-payout').value = 'cumulative';
+  recalcInv();
+}
+
+document.getElementById('showAddInv').addEventListener('click', openInvForm);
+document.getElementById('cancelInv').addEventListener('click', closeInvForm);
+
+// Live working so the figure can be checked against the FD receipt before saving
+function recalcInv() {
+  const P = parseFloat(document.getElementById('inv-principal').value) || 0;
+  const r = parseFloat(document.getElementById('inv-rate').value) || 0;
+  const payout = document.getElementById('inv-payout').value;
+  const start = document.getElementById('inv-start').value;
+  const mat = document.getElementById('inv-maturity').value;
+  const box = document.getElementById('inv-calc');
+  const txt = document.getElementById('inv-calc-text');
+  const matWrap = document.getElementById('inv-mat-wrap');
+
+  // A payout deposit has no maturity figure to type in
+  matWrap.style.display = (payout === 'cumulative') ? '' : 'none';
+
+  if (!P || !r) { box.style.display = 'none'; return; }
+  box.style.display = '';
+
+  const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
+
+  if (payout === 'cumulative') {
+    if (!start || !mat) {
+      txt.innerHTML = 'Add the start and maturity dates and the maturity amount will be worked out.';
+      return;
+    }
+    const years = (new Date(mat) - new Date(start)) / (365 * 24 * 3600 * 1000);
+    if (years <= 0) { txt.innerHTML = 'Maturity date must be after the start date.'; return; }
+    const A = P * Math.pow(1 + r / 400, 4 * years);
+    txt.innerHTML = '<strong>At maturity: ' + fmt(A) + '</strong><br>' +
+      '<span style="color:var(--text-muted);font-size:13px;">Interest ' + fmt(A - P) +
+      ' over ' + years.toFixed(1) + ' years, compounded quarterly</span>';
+  } else {
+    const per = { monthly: 12, quarterly: 4, half_yearly: 2, annual: 1 }[payout];
+    const label = { monthly: 'every month', quarterly: 'every quarter',
+                    half_yearly: 'every 6 months', annual: 'every year' }[payout];
+    const amt = P * (r / 100) / per;
+    let extra = '';
+    if (start && mat) {
+      const years = (new Date(mat) - new Date(start)) / (365 * 24 * 3600 * 1000);
+      if (years > 0) {
+        const n = Math.floor(years * per);
+        extra = '<br><span style="color:var(--text-muted);font-size:13px;">' +
+                n + ' payouts, ' + fmt(amt * n) + ' interest in total</span>';
+      }
+    }
+    txt.innerHTML = '<strong>' + fmt(amt) + ' ' + label + '</strong>' + extra +
+      '<br><span style="color:var(--text-muted);font-size:13px;">' +
+      fmt(P) + ' principal returned at maturity, nothing more</span>';
+  }
+}
+['inv-principal','inv-rate','inv-start','inv-maturity'].forEach(id =>
+  document.getElementById(id).addEventListener('input', recalcInv));
+document.getElementById('inv-payout').addEventListener('change', recalcInv);
+
+async function editInv(id) {
+  const res = await fetch('/investments/get/' + id);
+  const data = await res.json();
+  if (!data.success) return;
+  const d = data.investment;
+  editingId = id;
+  document.getElementById('inv-type').value = d.type;
+  document.getElementById('inv-name').value = d.name || '';
+  document.getElementById('inv-bank').value = d.bank_name || '';
+  document.getElementById('inv-principal').value = d.principal ?? '';
+  document.getElementById('inv-rate').value = d.interest_rate ?? '';
+  document.getElementById('inv-start').value = d.start_date || '';
+  document.getElementById('inv-maturity').value = d.maturity_date || '';
+  document.getElementById('inv-mat-amount').value = d.maturity_amount ?? '';
+  document.getElementById('inv-deposit').value = d.deposit_number || '';
+  document.getElementById('inv-payout').value = d.payout_type || 'cumulative';
+  document.getElementById('inv-notes').value = d.notes || '';
+  document.getElementById('submitInv').textContent = 'Save Changes';
+  openInvForm();
+  document.getElementById('addInvForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+document.getElementById('submitInv').addEventListener('click', async (ev) => {
+  const name = document.getElementById('inv-name').value.trim();
   const principal = document.getElementById('inv-principal').value;
-  if (!name || !principal) return alert('Name and principal required');
-  const res = await fetch('/investments/add', {
-    method:'POST', headers:{'Content-Type':'application/json'},
+  if (!name) { window.myvaultShowError('Please enter a name.'); return; }
+  if (!principal || parseFloat(principal) <= 0) {
+    window.myvaultShowError('Please enter the principal amount.'); return;
+  }
+  ev.target.disabled = true;
+  const url = editingId ? '/investments/edit/' + editingId : '/investments/add';
+  const res = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       type: document.getElementById('inv-type').value,
       name, principal,
@@ -241,9 +391,12 @@ document.getElementById('submitInv').addEventListener('click', async () => {
       start_date: document.getElementById('inv-start').value,
       maturity_date: document.getElementById('inv-maturity').value,
       maturity_amount: document.getElementById('inv-mat-amount').value,
+      deposit_number: document.getElementById('inv-deposit').value,
+      payout_type: document.getElementById('inv-payout').value,
       notes: document.getElementById('inv-notes').value
     })
   });
+  ev.target.disabled = false;
   if ((await res.json()).success) location.reload();
 });
 
@@ -288,5 +441,22 @@ async function deleteGoal(id) {
   if (!confirm('Delete this goal?')) return;
   if ((await (await fetch('/goals/delete/' + id, {method:'POST'})).json()).success) document.getElementById('goal-' + id).remove();
 }
+
+// ---- edit support (savings goal) ----
+const MVMAP_editGoal = {"name":"goal-name","target_amount":"goal-target","current_amount":"goal-current","target_date":"goal-date"};
+async function editGoal(id) {
+  await window.mvStartEdit('goal', id, MVMAP_editGoal,
+    {"form":"addGoalForm","button":"showAddGoal","submit":"submitGoal","cancel":"cancelGoal"});
+}
+(function () {
+  const submitEl = document.getElementById('submitGoal');
+  const cancelEl = document.getElementById('cancelGoal');
+  if (submitEl) submitEl.addEventListener('click', async function (ev) {
+    if (!window.mvEditing()) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    await window.mvSaveEdit();
+  }, true);
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

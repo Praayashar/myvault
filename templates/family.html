@@ -74,7 +74,7 @@
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;">
         <input type="checkbox" id="noticePinned"> 📌 Pin
       </label>
-      <button class="btn-primary btn-sm" onclick="addNotice()" style="white-space:nowrap;">Post</button>
+      <button class="btn-primary btn-sm" id="noticePostBtn" onclick="addNotice()" style="white-space:nowrap;">Post</button>
     </div>
     {% if notices %}
       {% for notice in notices %}
@@ -87,7 +87,8 @@
           </div>
           <div style="display:flex;gap:4px;flex-shrink:0;">
             <button class="icon-btn" onclick="pinNotice({{ notice.id }}, this)" title="{{ 'Unpin' if notice.is_pinned else 'Pin' }}">{{ '📍' if notice.is_pinned else '📌' }}</button>
-            <button class="del-btn" onclick="deleteNotice({{ notice.id }})">✕</button>
+            <button class="btn-sm btn-outline" onclick="editNotice({{ notice.id }})">Edit</button>
+        <button class="del-btn" onclick="deleteNotice({{ notice.id }})">✕</button>
           </div>
         </div>
       </div>
@@ -130,6 +131,7 @@
           <span class="badge {{ 'badge-warning' if days_left <= 3 else 'badge-green' }}">
             {% if days_left == 0 %}Today!{% elif days_left == 1 %}Tomorrow{% else %}{{ days_left }}d{% endif %}
           </span>
+          <button class="btn-sm btn-outline" onclick="editDate({{ d.id }})">Edit</button>
           <button class="del-btn" onclick="deleteDate({{ d.id }})">✕</button>
         </div>
       </div>
@@ -146,8 +148,9 @@
 {% block scripts %}
 <script>
 async function addNotice() {
+  if (window.mvEditing()) { await window.mvSaveEdit(); return; }
   const msg = document.getElementById('noticeInput').value.trim();
-  if (!msg) return alert('Please write a message');
+  if (!msg) { window.myvaultShowError('Please write a message.'); return; }
   const res = await fetch('/family/notice/add', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ message: msg, is_pinned: document.getElementById('noticePinned').checked }) });
   if ((await res.json()).success) location.reload();
@@ -175,6 +178,34 @@ document.getElementById('submitDate').addEventListener('click', async () => {
 
 async function deleteDate(id) {
   if ((await (await fetch('/family/dates/delete/' + id, {method:'POST'})).json()).success) document.getElementById('date-' + id).remove();
+}
+
+// ---- edit support (importantdate) ----
+const MVMAP_editDate = {"title": "dt-title", "type": "dt-type", "date": "dt-date", "reminder_days": "dt-remind", "notes": "dt-notes"};
+async function editDate(id) {
+  await window.mvStartEdit('importantdate', id, MVMAP_editDate, {"form": "addDateForm", "button": "showAddDate", "submit": "submitDate", "cancel": "cancelDate"});
+}
+(function () {
+  const submitEl = document.getElementById('submitDate');
+  const cancelEl = document.getElementById('cancelDate');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
+
+// ---- edit support (family notice) ----
+// The notice box has no separate add form, so the Post button doubles as Save.
+const MVMAP_editNotice = {"message":"noticeInput","is_pinned":"noticePinned"};
+async function editNotice(id) {
+  await window.mvStartEdit('notice', id, MVMAP_editNotice, {"submit":"noticePostBtn"});
+  document.getElementById('noticeInput').focus();
 }
 </script>
 {% endblock %}

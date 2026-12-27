@@ -166,7 +166,7 @@ def backup():
         'subscriptions': rows(Subscription, ['id', 'user_id', 'name', 'amount', 'billing_cycle', 'renewal_date', 'category', 'is_active', 'notes']),
         'emis': rows(EMI, ['id', 'user_id', 'name', 'total_amount', 'emi_amount', 'total_installments', 'paid_installments', 'due_date', 'start_date', 'notes']),
         'insurance': rows(Insurance, ['id', 'user_id', 'type', 'provider', 'policy_number', 'premium_amount', 'premium_due_date', 'sum_insured', 'nominee', 'notes']),
-        'investments': rows(Investment, ['id', 'user_id', 'type', 'name', 'principal', 'interest_rate', 'start_date', 'maturity_date', 'maturity_amount', 'bank_name', 'is_active', 'notes']),
+        'investments': rows(Investment, ['id', 'user_id', 'type', 'name', 'principal', 'interest_rate', 'start_date', 'maturity_date', 'maturity_amount', 'bank_name', 'deposit_number', 'payout_type', 'is_active', 'notes']),
         'savings_goals': rows(SavingsGoal, ['id', 'user_id', 'name', 'target_amount', 'current_amount', 'target_date']),
         'budget_limits': rows(BudgetLimit, ['id', 'user_id', 'category', 'monthly_limit']),
         'vehicles': rows(Vehicle, ['id', 'user_id', 'name', 'registration_number', 'insurance_expiry', 'puc_expiry', 'last_service_date', 'next_service_km', 'current_km', 'notes']),

@@ -48,6 +48,7 @@
           {% if item.account_number %}
           <button class="icon-btn" title="Copy Account Number" onclick="copyText('{{ item.account_number }}', this)">📋</button>
           {% endif %}
+          <button class="btn-sm btn-outline" onclick="editAcc({{ item.id }})">Edit</button>
           <button class="del-btn" onclick="deleteAcc({{ item.id }})">✕</button>
         </div>
       </div>
@@ -89,5 +90,25 @@ async function deleteAcc(id) {
   if (!confirm('Delete this account?')) return;
   if ((await (await fetch('/vault/accounts/delete/' + id, {method:'POST'})).json()).success) document.getElementById('acc-' + id).remove();
 }
+
+// ---- edit support (account) ----
+const MVMAP_editAcc = {"account_type": "ac-type", "account_name": "ac-name", "account_number": "ac-number", "ifsc_code": "ac-ifsc", "branch": "ac-branch", "notes": "ac-notes"};
+async function editAcc(id) {
+  await window.mvStartEdit('account', id, MVMAP_editAcc, {"form": "addAccForm", "button": "showAddAcc", "submit": "submitAcc", "cancel": "cancelAcc"});
+}
+(function () {
+  const submitEl = document.getElementById('submitAcc');
+  const cancelEl = document.getElementById('cancelAcc');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

@@ -55,7 +55,8 @@
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
         {% if item.amount %}<div class="item-amount">₹{{ "{:,.0f}".format(item.amount) }}</div>{% endif %}
-        <button class="del-btn" onclick="deleteTkt({{ item.id }})">✕</button>
+        <button class="btn-sm btn-outline" onclick="editTkt({{ item.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteTkt({{ item.id }})">✕</button>
       </div>
     </div>
     {% endfor %}
@@ -118,5 +119,25 @@ async function deleteTkt(id) {
   if (!confirm('Delete this booking?')) return;
   if ((await (await fetch('/vault/tickets/delete/' + id, {method:'POST'})).json()).success) document.getElementById('tkt-' + id).remove();
 }
+
+// ---- edit support (ticket) ----
+const MVMAP_editTkt = {"ticket_type": "tk-type", "title": "tk-title", "booking_ref": "tk-ref", "from_location": "tk-from", "to_location": "tk-to", "travel_date": "tk-date", "amount": "tk-amount", "notes": "tk-notes"};
+async function editTkt(id) {
+  await window.mvStartEdit('ticket', id, MVMAP_editTkt, {"form": "addTktForm", "button": "showAddTkt", "submit": "submitTkt", "cancel": "cancelTkt"});
+}
+(function () {
+  const submitEl = document.getElementById('submitTkt');
+  const cancelEl = document.getElementById('cancelTkt');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

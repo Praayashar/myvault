@@ -1,4 +1,92 @@
 // ===========================================================================
+// Edit any record, from any page.
+//
+// A page declares which DOM field belongs to which database column, then
+// calls mvEdit(). This keeps one Add form per page doing both jobs, so the
+// add path and the edit path cannot drift apart.
+//
+//   mvStartEdit('expense', 12, {amount:'exp-amount', category:'exp-category'},
+//               {form:'addExpForm', button:'showAddExp', submit:'submitExp'})
+// ===========================================================================
+(function () {
+  let state = null;   // { kind, id, map, opts, originalLabel }
+
+  function setVal(domId, value) {
+    const el = document.getElementById(domId);
+    if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!value;
+    else el.value = (value === null || value === undefined) ? '' : value;
+    // let any live-total or show/hide logic on the page react
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function getVal(domId) {
+    const el = document.getElementById(domId);
+    if (!el) return undefined;
+    return el.type === 'checkbox' ? el.checked : el.value;
+  }
+
+  window.mvEditing = function () { return state; };
+
+  window.mvStartEdit = async function (kind, id, map, opts) {
+    opts = opts || {};
+    const res = await fetch('/edit/' + kind + '/' + id);
+    let data;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!data || !data.success) {
+      if (window.myvaultShowError) {
+        window.myvaultShowError((data && data.message) || 'Could not load that entry.');
+      }
+      return;
+    }
+
+    for (const field in map) setVal(map[field], data.record[field]);
+
+    const form = opts.form && document.getElementById(opts.form);
+    const addBtn = opts.button && document.getElementById(opts.button);
+    const submit = opts.submit && document.getElementById(opts.submit);
+    if (form) form.classList.remove('hidden');
+    if (addBtn) addBtn.classList.add('hidden');
+    if (submit) {
+      if (!submit.dataset.addLabel) submit.dataset.addLabel = submit.textContent;
+      submit.textContent = 'Save Changes';
+    }
+
+    state = { kind, id, map, opts };
+    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  window.mvCancelEdit = function () {
+    if (!state) return;
+    const { opts } = state;
+    const submit = opts.submit && document.getElementById(opts.submit);
+    if (submit && submit.dataset.addLabel) submit.textContent = submit.dataset.addLabel;
+    state = null;
+  };
+
+  // Returns true when it handled the click as an edit, so the page's own
+  // add handler can simply return.
+  window.mvSaveEdit = async function () {
+    if (!state) return false;
+    const body = {};
+    for (const field in state.map) {
+      const v = getVal(state.map[field]);
+      if (v !== undefined) body[field] = v;
+    }
+    const res = await fetch('/edit/' + state.kind + '/' + state.id, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    let data;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (data && data.success) { location.reload(); return true; }
+    return true;   // the global fetch wrapper has already shown the message
+  };
+})();
+
+// ===========================================================================
 // Global fetch wrapper
 //
 // Two problems this solves across every form in the app:

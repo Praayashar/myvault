@@ -34,6 +34,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <a href="{{ url_for('life.trip_detail', id=trip.id) }}" class="btn-sm btn-outline">View</a>
+          <button class="btn-sm btn-outline" onclick="editTrip({{ trip.id }})">Edit</button>
           <button class="del-btn" onclick="deleteTrip({{ trip.id }})">✕</button>
         </div>
       </div>
@@ -62,5 +63,25 @@ async function deleteTrip(id) {
   if (!confirm('Delete this trip and all its expenses?')) return;
   if ((await (await fetch('/trips/delete/' + id, {method:'POST'})).json()).success) document.getElementById('trip-' + id).remove();
 }
+
+// ---- edit support (trip) ----
+const MVMAP_editTrip = {"name": "tr-name", "destination": "tr-dest", "budget": "tr-budget", "start_date": "tr-start", "end_date": "tr-end", "notes": "tr-notes"};
+async function editTrip(id) {
+  await window.mvStartEdit('trip', id, MVMAP_editTrip, {"form": "addTripForm", "button": "showAddTrip", "submit": "submitTrip", "cancel": "cancelTrip"});
+}
+(function () {
+  const submitEl = document.getElementById('submitTrip');
+  const cancelEl = document.getElementById('cancelTrip');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

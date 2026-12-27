@@ -37,6 +37,7 @@
             <div class="item-title">{{ t.title }}</div>
             {% if t.contact_name %}<div class="item-sub">👤 {{ t.contact_name }}{% if t.contact_phone %} · {{ t.contact_phone }}{% endif %}</div>{% endif %}
           </div>
+          <button class="btn-sm btn-outline" onclick="editTask({{ t.id }})">Edit</button>
           <button class="del-btn" onclick="deleteTask({{ t.id }})">✕</button>
         </div>
         {% if t.next_due %}
@@ -88,7 +89,8 @@
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             {% if log.amount %}<div class="item-amount text-red">₹{{ "{:,.0f}".format(log.amount) }}</div>{% endif %}
-            <button class="del-btn" onclick="deleteLog({{ log.id }})">✕</button>
+            <button class="btn-sm btn-outline" onclick="editLog({{ log.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteLog({{ log.id }})">✕</button>
           </div>
         </div>
         {% endfor %}
@@ -148,5 +150,45 @@ document.getElementById('submitLog').addEventListener('click', async () => {
 async function deleteLog(id) {
   if ((await (await fetch('/home-maintenance/log/delete/' + id, {method:'POST'})).json()).success) document.getElementById('hlog-' + id).remove();
 }
+
+// ---- edit support (hometask) ----
+const MVMAP_editTask = {"title": "t-title", "frequency_days": "t-freq", "next_due": "t-due", "contact_name": "t-contact", "contact_phone": "t-phone", "notes": "t-notes"};
+async function editTask(id) {
+  await window.mvStartEdit('hometask', id, MVMAP_editTask, {"form": "addTaskForm", "button": "showAddTask", "submit": "submitTask", "cancel": "cancelTask"});
+}
+(function () {
+  const submitEl = document.getElementById('submitTask');
+  const cancelEl = document.getElementById('cancelTask');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
+
+// ---- edit support (homelog) ----
+const MVMAP_editLog = {"title": "l-title", "amount": "l-amount", "date": "l-date", "notes": "l-notes"};
+async function editLog(id) {
+  await window.mvStartEdit('homelog', id, MVMAP_editLog, {"form": "addLogForm", "button": "showAddLog", "submit": "submitLog", "cancel": "cancelLog"});
+}
+(function () {
+  const submitEl = document.getElementById('submitLog');
+  const cancelEl = document.getElementById('cancelLog');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

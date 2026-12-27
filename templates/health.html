@@ -44,6 +44,7 @@
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
           {% if r.amount %}<div class="item-amount text-red">₹{{ "{:,.0f}".format(r.amount) }}</div>{% endif %}
+          <button class="btn-sm btn-outline" onclick="editHealth({{ r.id }})">Edit</button>
           <button class="del-btn" onclick="deleteHealth({{ r.id }})">✕</button>
         </div>
       </div>
@@ -71,5 +72,25 @@ document.getElementById('submitHealth').addEventListener('click', async () => {
 async function deleteHealth(id) {
   if ((await (await fetch('/health/delete/' + id, {method:'POST'})).json()).success) document.getElementById('health-' + id).remove();
 }
+
+// ---- edit support (health) ----
+const MVMAP_editHealth = {"record_type": "h-type", "title": "h-title", "doctor_name": "h-doctor", "amount": "h-amount", "date": "h-date", "notes": "h-notes"};
+async function editHealth(id) {
+  await window.mvStartEdit('health', id, MVMAP_editHealth, {"form": "addHealthForm", "button": "showAddHealth", "submit": "submitHealth", "cancel": "cancelHealth"});
+}
+(function () {
+  const submitEl = document.getElementById('submitHealth');
+  const cancelEl = document.getElementById('cancelHealth');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

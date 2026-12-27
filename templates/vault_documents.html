@@ -69,7 +69,8 @@
         {% if item.doc_number %}
         <button class="icon-btn" onclick="copyText('{{ item.doc_number }}', this)" title="Copy Number">📋</button>
         {% endif %}
-        <button class="del-btn" onclick="deleteDoc({{ item.id }})">✕</button>
+        <button class="btn-sm btn-outline" onclick="editDoc({{ item.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteDoc({{ item.id }})">✕</button>
       </div>
     </div>
     {% endfor %}
@@ -106,5 +107,25 @@ async function deleteDoc(id) {
   if (!confirm('Delete this document?')) return;
   if ((await (await fetch('/vault/documents/delete/' + id, {method:'POST'})).json()).success) document.getElementById('doc-' + id).remove();
 }
+
+// ---- edit support (document) ----
+const MVMAP_editDoc = {"doc_type": "dc-type", "doc_name": "dc-name", "doc_number": "dc-number", "expiry_date": "dc-expiry", "notes": "dc-notes"};
+async function editDoc(id) {
+  await window.mvStartEdit('document', id, MVMAP_editDoc, {"form": "addDocForm", "button": "showAddDoc", "submit": "submitDoc", "cancel": "cancelDoc"});
+}
+(function () {
+  const submitEl = document.getElementById('submitDoc');
+  const cancelEl = document.getElementById('cancelDoc');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}

@@ -60,7 +60,8 @@
           <div style="display:flex;gap:6px;">
             <button class="icon-btn" title="Mark Renewed" onclick="renewSub({{ sub.id }})">🔄</button>
             <button class="icon-btn" title="{{ 'Resume' if not sub.is_active else 'Pause' }}" onclick="toggleSub({{ sub.id }})">{{ '▶' if not sub.is_active else '⏸' }}</button>
-            <button class="del-btn" onclick="deleteSub({{ sub.id }})">✕</button>
+            <button class="btn-sm btn-outline" onclick="editSub({{ sub.id }})">Edit</button>
+          <button class="del-btn" onclick="deleteSub({{ sub.id }})">✕</button>
           </div>
         </div>
       </div>
@@ -111,5 +112,25 @@ async function deleteSub(id) {
   const res = await fetch('/subscriptions/delete/' + id, { method:'POST' });
   if ((await res.json()).success) document.getElementById('sub-' + id).remove();
 }
+
+// ---- edit support (subscription) ----
+const MVMAP_editSub = {"name": "sub-name", "amount": "sub-amount", "billing_cycle": "sub-cycle", "renewal_date": "sub-date", "category": "sub-category", "notes": "sub-notes"};
+async function editSub(id) {
+  await window.mvStartEdit('subscription', id, MVMAP_editSub, {"form": "addSubForm", "button": "showAddSub", "submit": "submitSub", "cancel": "cancelSub"});
+}
+(function () {
+  const submitEl = document.getElementById('submitSub');
+  const cancelEl = document.getElementById('cancelSub');
+  if (submitEl) {
+    // capture phase, so an edit is saved before the page's own add handler runs
+    submitEl.addEventListener('click', async function (ev) {
+      if (!window.mvEditing()) return;
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
+      await window.mvSaveEdit();
+    }, true);
+  }
+  if (cancelEl) cancelEl.addEventListener('click', () => window.mvCancelEdit(), true);
+})();
 </script>
 {% endblock %}
