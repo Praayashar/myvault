@@ -31,6 +31,7 @@
   {% if items %}
     {% set types = items | map(attribute='account_type') | unique | list %}
     {% for atype in types %}
+    {% set atype = atype or 'Other' %}
     {% set type_items = items | selectattr('account_type', 'equalto', atype) | list %}
     <div class="section-card" style="margin-top:12px;">
       <div class="section-header">

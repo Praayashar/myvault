@@ -39,7 +39,7 @@
             <span>{% if r.record_type == 'Doctor Visit' %}👨‍⚕️{% elif r.record_type == 'Medicine' %}💊{% elif r.record_type == 'Lab Test' %}🧪{% elif r.record_type == 'Hospital' %}🏥{% else %}❤️{% endif %}</span>
             <div class="item-title">{{ r.title }}</div>
           </div>
-          <div class="item-sub">{{ r.record_type }}{% if r.doctor_name %} · {{ r.doctor_name }}{% endif %} · {{ r.date.strftime('%d %b %Y') }}</div>
+          <div class="item-sub">{{ r.record_type }}{% if r.doctor_name %} · {{ r.doctor_name }}{% endif %} · {{ r.date.strftime('%d %b %Y') if r.date else 'No date' }}</div>
           {% if r.notes %}<div class="item-sub">📝 {{ r.notes }}</div>{% endif %}
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">

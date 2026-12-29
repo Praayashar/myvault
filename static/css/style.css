@@ -1319,3 +1319,7 @@ body {
 }
 .simple-mode .install-bar strong { font-size: 18px; }
 .simple-mode .install-bar #installBtn { font-size: 17px; padding: 13px 22px; }
+
+/* member row is now a link to that person's full page */
+a.member-row { display: flex; align-items: center; }
+a.member-row:active { background: var(--green-pale, #EAF3EC); }

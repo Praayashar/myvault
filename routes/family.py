@@ -1,6 +1,9 @@
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, abort
 from flask_login import login_required, current_user
-from models import db, User, FamilyNotice, ImportantDate, Expense, Income, Subscription, Investment, SavingsGoal
+from models import (db, User, FamilyNotice, ImportantDate, Expense, Income,
+                    Subscription, Investment, SavingsGoal, EMI, Insurance,
+                    Vehicle, HealthRecord, PasswordVault, AccountDirectory,
+                    DocumentVault, BudgetLimit)
 from datetime import datetime, date, timedelta
 from sqlalchemy import func
 
@@ -64,6 +67,107 @@ def index():
         upcoming_dates=upcoming_dates,
         today=today
     )
+
+
+# ===========================================================================
+# One member's whole picture.
+#
+# Attribution rule, decided with Jay on 27 Dec 2026:
+#   * Investments carry a person's name, so they follow the name when it
+#     matches a family member. An FD typed by Naresh Ashar but titled
+#     JAY ASHAR belongs to Jay.
+#   * Nothing else has a person on it, so those follow the login that
+#     entered them.
+#
+# Everything is visible to every family member, at Jay's explicit request:
+# "we all can operate so there is no privacy between us". Business expenses
+# are the one exception, they are Raw to Ready's books and stay admin only.
+# ===========================================================================
+
+def _name_matches(value, user):
+    """Loose match on a person's name, ignoring case and spacing."""
+    if not value or not user or not user.name:
+        return False
+    norm = lambda x: ''.join(str(x).lower().split())
+    return norm(value) == norm(user.name)
+
+
+def investments_for(user, all_users):
+    """Investments titled with this person's name, plus their own untitled ones.
+
+    An investment whose name matches a DIFFERENT family member is excluded,
+    so the same FD never shows up on two people's pages.
+    """
+    other_names = [u.name for u in all_users if u.id != user.id and u.name]
+    mine = []
+    for inv in Investment.query.all():
+        if _name_matches(inv.name, user):
+            mine.append(inv)
+        elif inv.user_id == user.id and not any(
+                _name_matches(inv.name, u) for u in all_users if u.id != user.id):
+            mine.append(inv)
+    mine.sort(key=lambda i: (not i.is_active, i.maturity_date or date.max))
+    return mine
+
+
+@family.route('/family/member/<int:user_id>')
+@login_required
+def member(user_id):
+    person = db.session.get(User, user_id)
+    if not person:
+        abort(404)
+
+    today = date.today()
+    month_start = today.replace(day=1)
+    all_users = User.query.all()
+    uid = person.id
+
+    def own(model, order=None):
+        q = model.query.filter_by(user_id=uid)
+        return q.order_by(order).all() if order is not None else q.all()
+
+    expenses = Expense.query.filter_by(user_id=uid)\
+        .order_by(Expense.date.desc()).limit(50).all()
+    incomes = Income.query.filter_by(user_id=uid)\
+        .order_by(Income.date.desc()).limit(50).all()
+
+    month_exp = db.session.query(func.sum(Expense.amount)).filter(
+        Expense.user_id == uid, Expense.date >= month_start).scalar() or 0
+    month_inc = db.session.query(func.sum(Income.amount)).filter(
+        Income.user_id == uid, Income.date >= month_start).scalar() or 0
+
+    investments = investments_for(person, all_users)
+    net_worth = sum(i.principal or 0 for i in investments if i.is_active)
+
+    emis = own(EMI, EMI.due_date)
+    monthly_emi = sum(e.emi_amount or 0 for e in emis
+                      if (e.paid_installments or 0) < (e.total_installments or 0))
+
+    return render_template(
+        'family_member.html',
+        person=person,
+        is_me=(person.id == current_user.id),
+        today=today,
+        month_exp=month_exp, month_inc=month_inc,
+        month_balance=month_inc - month_exp,
+        net_worth=net_worth,
+        monthly_emi=monthly_emi,
+        expenses=expenses,
+        incomes=incomes,
+        budgets=own(BudgetLimit),
+        subscriptions=own(Subscription, Subscription.renewal_date),
+        emis=emis,
+        policies=own(Insurance, Insurance.premium_due_date),
+        investments=investments,
+        goals=own(SavingsGoal),
+        vehicles=own(Vehicle),
+        health=own(HealthRecord, HealthRecord.date.desc()),
+        passwords=own(PasswordVault, PasswordVault.app_name),
+        accounts=own(AccountDirectory),
+        documents=own(DocumentVault, DocumentVault.expiry_date),
+        dates=own(ImportantDate, ImportantDate.date),
+    )
+
 
 # ===== NOTICES =====
 @family.route('/family/notice/add', methods=['POST'])

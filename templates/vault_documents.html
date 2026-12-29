@@ -45,7 +45,7 @@
     <div class="list-item" id="doc-{{ item.id }}">
       <div style="flex:1;">
         <div style="display:flex;align-items:center;gap:6px;">
-          <span>{% if 'Aadhar' in item.doc_type %}🪪{% elif 'PAN' in item.doc_type %}📋{% elif 'Passport' in item.doc_type %}📕{% elif 'Driving' in item.doc_type %}🚗{% elif 'Voter' in item.doc_type %}🗳️{% else %}📄{% endif %}</span>
+          <span>{% set dt = item.doc_type or 'Other' %}{% if 'Aadhar' in dt %}🪪{% elif 'PAN' in dt %}📋{% elif 'Passport' in dt %}📕{% elif 'Driving' in dt %}🚗{% elif 'Voter' in dt %}🗳️{% else %}📄{% endif %}</span>
           <div class="item-title">{{ item.doc_name }}</div>
         </div>
         <div class="item-sub">{{ item.doc_type }}</div>

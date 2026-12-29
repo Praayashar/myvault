@@ -70,14 +70,36 @@
           <div class="item-title">{{ u.name }}</div>
           <div class="item-sub">{{ u.email }} · {{ u.role.title() }}</div>
         </div>
-        <button class="pw-btn" style="flex:0 0 auto;min-width:0;padding:8px 12px;"
-                onclick="togglePwReset({{ u.id }})">Set password</button>
       </div>
+      <div class="pw-actions" style="margin-top:10px;">
+        <button class="pw-btn" onclick="toggleBox('pwreset-{{ u.id }}')">Set password</button>
+        <button class="pw-btn" onclick="startRename({{ u.id }})">Rename</button>
+        {% if u.id != current_user.id %}
+        <button class="pw-btn" onclick="startRemove({{ u.id }})">Remove</button>
+        {% endif %}
+      </div>
+
+      <div class="hidden" id="rename-{{ u.id }}" style="margin-top:10px;">
+        <input type="text" id="rename-input-{{ u.id }}" class="pw-search"
+               style="padding-left:14px;" value="{{ u.name }}" autocomplete="off">
+        <div class="item-sub" style="margin:6px 2px;">
+          Records titled with the old name are retitled too, so they stay on this person's page.
+        </div>
+        <div class="pw-actions">
+          <button class="pw-btn" onclick="toggleBox('rename-{{ u.id }}')">Cancel</button>
+          <button class="pw-btn primary" onclick="saveRename({{ u.id }}, this)">Save name</button>
+        </div>
+      </div>
+
+      <div class="hidden" id="remove-{{ u.id }}" style="margin-top:10px;">
+        <div id="remove-body-{{ u.id }}" class="item-sub" style="margin:2px;">Checking...</div>
+      </div>
+
       <div class="hidden" id="pwreset-{{ u.id }}" style="margin-top:10px;">
         <input type="text" id="newpw-{{ u.id }}" class="pw-search" style="padding-left:14px;"
                placeholder="New password (at least 8 characters)" autocomplete="off">
         <div class="pw-actions">
-          <button class="pw-btn" onclick="togglePwReset({{ u.id }})">Cancel</button>
+          <button class="pw-btn" onclick="toggleBox('pwreset-{{ u.id }}')">Cancel</button>
           <button class="pw-btn primary" onclick="saveMemberPassword({{ u.id }}, this)">Save password</button>
         </div>
       </div>
@@ -123,6 +145,84 @@
 
 {% block scripts %}
 <script>
+function toggleBox(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const wasHidden = el.classList.contains('hidden');
+  // Only one panel open per member, so the card never becomes a wall of forms.
+  el.closest('.list-item').querySelectorAll('.hidden, [id^="pwreset-"], [id^="rename-"], [id^="remove-"]')
+    .forEach(function (b) { b.classList.add('hidden'); });
+  if (wasHidden) el.classList.remove('hidden');
+}
+
+function startRename(id) {
+  toggleBox('rename-' + id);
+  const inp = document.getElementById('rename-input-' + id);
+  if (inp && !inp.closest('.hidden')) { inp.focus(); inp.select(); }
+}
+
+async function saveRename(id, btn) {
+  const name = (document.getElementById('rename-input-' + id).value || '').trim();
+  if (name.length < 2) { alert('Please enter a name of at least 2 letters.'); return; }
+  btn.disabled = true; btn.textContent = 'Saving...';
+  const res = await fetch('/settings/member/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: id, name: name })
+  });
+  const data = await res.json();
+  if (data.success) { location.reload(); }
+  else { alert(data.message || 'Could not rename.'); btn.disabled = false; btn.textContent = 'Save name'; }
+}
+
+async function startRemove(id) {
+  toggleBox('remove-' + id);
+  const box = document.getElementById('remove-' + id);
+  if (box.classList.contains('hidden')) return;
+  const body = document.getElementById('remove-body-' + id);
+  body.textContent = 'Checking...';
+
+  const res = await fetch('/settings/member/' + id + '/records');
+  const d = await res.json();
+  if (!d.success) { body.textContent = d.message || 'Could not check this profile.'; return; }
+
+  let html = '';
+  if (d.total === 0) {
+    html = '<div style="margin-bottom:8px;">Nothing is stored under <b>' + d.name +
+           '</b>. Removing this profile is safe.</div>';
+  } else {
+    const lines = d.counts.map(function (c) { return c.label + ': ' + c.count; }).join(' &middot; ');
+    html = '<div style="margin-bottom:8px;"><b>' + d.name + '</b> has ' + d.total +
+           ' records.<br>' + lines + '</div>' +
+           '<div style="margin-bottom:6px;">Move them to:</div>' +
+           '<select id="moveto-' + id + '" class="pw-search" style="padding-left:14px;">' +
+           d.others.map(function (o) {
+             return '<option value="' + o.id + '">' + o.name + '</option>';
+           }).join('') + '</select>';
+  }
+  html += '<div class="pw-actions" style="margin-top:10px;">' +
+          '<button class="pw-btn" onclick="toggleBox(\'remove-' + id + '\')">Cancel</button>' +
+          '<button class="pw-btn primary" onclick="confirmRemove(' + id + ', ' + d.total +
+          ', this)">Remove profile</button></div>';
+  body.innerHTML = html;
+}
+
+async function confirmRemove(id, total, btn) {
+  const sel = document.getElementById('moveto-' + id);
+  const moveTo = sel ? sel.value : null;
+  const where = sel ? ' and move ' + total + ' records to ' +
+                      sel.options[sel.selectedIndex].text : '';
+  if (!confirm('Remove this profile' + where + '? This cannot be undone.')) return;
+
+  btn.disabled = true; btn.textContent = 'Removing...';
+  const res = await fetch('/settings/member/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: id, move_to: moveTo })
+  });
+  const data = await res.json();
+  if (data.success) { location.reload(); }
+  else { alert(data.message || 'Could not remove.'); btn.disabled = false; btn.textContent = 'Remove profile'; }
+}
+
 function togglePwReset(id) {
   const box = document.getElementById('pwreset-' + id);
   box.classList.toggle('hidden');

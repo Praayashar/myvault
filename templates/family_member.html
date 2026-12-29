@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+{% block title %}{{ person.name }} — MyVault{% endblock %}
+
+{% macro section(title, items, icon='') %}
+  {% if items %}
+  <div class="section-card">
+    <div class="section-header">
+      <span>{{ icon }} {{ title }}</span>
+      <span style="font-size:12px;color:var(--text-muted);">{{ items|length }}</span>
+    </div>
+    {{ caller() }}
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="dashboard">
+
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px;">
+    <a href="{{ url_for('family.index') }}" class="btn-sm btn-outline"
+       style="text-decoration:none;">&larr;</a>
+    <div class="profile-avatar small">{{ person.name[0].upper() }}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="font-size:19px;font-weight:700;">{{ person.name }}</div>
+      <div style="font-size:12px;color:var(--text-muted);">
+        {{ person.email }}{% if is_me %} · You{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Earned this month</div>
+      <div class="stat-value green">₹{{ "{:,.0f}".format(month_inc) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Spent this month</div>
+      <div class="stat-value">₹{{ "{:,.0f}".format(month_exp) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Invested</div>
+      <div class="stat-value">₹{{ "{:,.0f}".format(net_worth) }}</div>
+    </div>
+  </div>
+
+  {% if monthly_emi %}
+  <div class="section-card">
+    <div style="display:flex;justify-content:space-between;">
+      <span>EMI going out each month</span>
+      <strong>₹{{ "{:,.0f}".format(monthly_emi) }}</strong>
+    </div>
+  </div>
+  {% endif %}
+
+  {% call section('Investments', investments, '📈') %}
+    {% for i in investments %}
+    <div class="list-item">
+      <div style="flex:1;min-width:0;">
+        <div class="item-title">{{ i.name }}{% if not i.is_active %} · closed{% endif %}</div>
+        <div class="item-sub">
+          {{ i.type }}{% if i.bank_name %} · {{ i.bank_name }}{% endif %}
+          {% if i.deposit_number %} · {{ i.deposit_number }}{% endif %}
+          {% if not i.is_cumulative and i.payout_amount %}
+            · ₹{{ "{:,.0f}".format(i.payout_amount) }} {{ i.payout_label }}
+          {% endif %}
+        </div>
+      </div>
+      <div style="text-align:right;white-space:nowrap;">
+        <div style="font-weight:700;">₹{{ "{:,.0f}".format(i.principal) }}</div>
+        {% if i.maturity_date %}
+        <div style="font-size:12px;color:var(--text-muted);">{{ i.maturity_date.strftime('%b %Y') }}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Savings goals', goals, '🎯') %}
+    {% for g in goals %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ g.name }}</div>
+        <div class="item-sub">₹{{ "{:,.0f}".format(g.current_amount) }} of ₹{{ "{:,.0f}".format(g.target_amount) }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('EMI', emis, '🏦') %}
+    {% for e in emis %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ e.name }}</div>
+        <div class="item-sub">{{ e.paid_installments }}/{{ e.total_installments }} paid · due on the {{ e.due_date }}</div>
+      </div>
+      <strong>₹{{ "{:,.0f}".format(e.emi_amount) }}</strong>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Insurance', policies, '🛡️') %}
+    {% for p in policies %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ p.provider }} {{ p.type }}</div>
+        <div class="item-sub">
+          {% if p.policy_number %}{{ p.policy_number }} · {% endif %}
+          {% if p.premium_due_date %}due {{ p.premium_due_date.strftime('%d %b %Y') }}{% endif %}
+        </div>
+      </div>
+      {% if p.premium_amount %}<strong>₹{{ "{:,.0f}".format(p.premium_amount) }}</strong>{% endif %}
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Subscriptions', subscriptions, '🔄') %}
+    {% for s in subscriptions %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ s.name }}</div>
+        <div class="item-sub">{{ s.billing_cycle }}{% if s.renewal_date %} · renews {{ s.renewal_date.strftime('%d %b') }}{% endif %}</div>
+      </div>
+      <strong>₹{{ "{:,.0f}".format(s.amount) }}</strong>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Vehicles', vehicles, '🚗') %}
+    {% for v in vehicles %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ v.name }}</div>
+        <div class="item-sub">
+          {{ v.registration_number }}
+          {% if v.insurance_expiry %} · insurance {{ v.insurance_expiry.strftime('%d %b %Y') }}{% endif %}
+          {% if v.puc_expiry %} · PUC {{ v.puc_expiry.strftime('%d %b %Y') }}{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Documents', documents, '📄') %}
+    {% for d in documents %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ d.doc_name }}</div>
+        <div class="item-sub">
+          {{ d.doc_type }}{% if d.doc_number %} · {{ d.doc_number }}{% endif %}
+          {% if d.expiry_date %} · expires {{ d.expiry_date.strftime('%d %b %Y') }}{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Bank accounts', accounts, '🏛️') %}
+    {% for ac in accounts %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ ac.account_name }}</div>
+        <div class="item-sub">
+          {{ ac.account_type }}{% if ac.account_number %} · {{ ac.account_number }}{% endif %}
+          {% if ac.ifsc_code %} · {{ ac.ifsc_code }}{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Passwords', passwords, '🔑') %}
+    <div style="font-size:12px;color:var(--text-muted);padding:0 0 8px;">
+      Open the Vault page to reveal or copy any of these.
+    </div>
+    {% for pw in passwords %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ pw.app_name }}</div>
+        <div class="item-sub">{{ pw.category }}{% if pw.username %} · {{ pw.username }}{% endif %}</div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Health records', health, '💊') %}
+    {% for h in health %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ h.title }}</div>
+        <div class="item-sub">
+          {{ h.record_type }} · {{ h.date.strftime('%d %b %Y') if h.date else 'No date' }}
+          {% if h.doctor_name %} · {{ h.doctor_name }}{% endif %}
+        </div>
+      </div>
+      {% if h.amount %}<strong>₹{{ "{:,.0f}".format(h.amount) }}</strong>{% endif %}
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Important dates', dates, '🎂') %}
+    {% for d in dates %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ d.title }}</div>
+        <div class="item-sub">{{ d.type }} · {{ d.date.strftime('%d %b %Y') }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Recent income', incomes, '💰') %}
+    {% for i in incomes[:15] %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ i.source }}</div>
+        <div class="item-sub">{{ i.date.strftime('%d %b %Y') }}{% if i.description %} · {{ i.description }}{% endif %}</div>
+      </div>
+      <strong class="green">₹{{ "{:,.0f}".format(i.amount) }}</strong>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% call section('Recent expenses', expenses, '🧾') %}
+    {% for e in expenses[:20] %}
+    <div class="list-item">
+      <div style="flex:1;"><div class="item-title">{{ e.category }}</div>
+        <div class="item-sub">
+          {{ e.date.strftime('%d %b %Y') }}
+          {% if e.description %} · {{ e.description }}{% endif %}
+          {% if e.payment_method %} · {{ e.payment_method }}{% endif %}
+        </div>
+      </div>
+      <strong>₹{{ "{:,.0f}".format(e.amount) }}</strong>
+    </div>
+    {% endfor %}
+  {% endcall %}
+
+  {% if not (investments or emis or policies or subscriptions or vehicles
+             or documents or accounts or passwords or health or dates
+             or incomes or expenses or goals) %}
+  <div class="section-card" style="text-align:center;padding:26px;color:var(--text-muted);">
+    Nothing recorded for {{ person.name }} yet.
+  </div>
+  {% endif %}
+
+  <div style="height:80px;"></div>
+</div>
+{% endblock %}

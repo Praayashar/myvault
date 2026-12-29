@@ -152,6 +152,57 @@ def _positive(field, label):
 # ---------------------------------------------------------------------------
 # The registry. Adding a type here is the only way to make it editable.
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Blank values that the record cannot live without.
+#
+# Every coercer above turns an empty box into None. For a column the database
+# allows to be empty that is fine. For one it does not, the old behaviour was
+# to write NULL anyway, and a page that printed that value then crashed for
+# good, with its delete button stranded on the dead page. Clearing the date on
+# a single expense was enough to take the Dashboard down.
+#
+# So a blank is refused here, with a message naming the field, and a number
+# that cannot be empty falls back to 0 rather than erroring, since zero is a
+# real answer for a count or an amount.
+# ---------------------------------------------------------------------------
+def _label(name):
+    return name.replace('_', ' ').capitalize()
+
+
+# Fields the database happens to allow as empty, but that a page prints
+# without checking, so an empty one takes that page down for good. Found by
+# clearing every field of every type in turn and reloading every page.
+REQUIRED = {
+    'expense':      ('date',),
+    'income':       ('date',),
+    'subscription': ('billing_cycle',),
+    'emi':          ('paid_installments',),
+    'fuel':         ('date',),
+    'health':       ('date',),
+    'homelog':      ('date',),
+    'gas':          ('date',),
+    'tripexpense':  ('date',),
+    'account':      ('account_type',),
+    'document':     ('doc_type',),
+}
+
+
+def _checked(kind, model, name, value):
+    if value is not None:
+        return value
+    col = model.__table__.columns.get(name)
+    must_have = name in REQUIRED.get(kind, ()) or (col is not None and not col.nullable)
+    if not must_have:
+        return value
+    t = str(col.type).upper() if col is not None else ''
+    if 'INT' in t:
+        return 0
+    if 'FLOAT' in t or 'NUMER' in t:
+        return 0.0
+    raise ValueError(f'{_label(name)} cannot be left blank.')
+
+
 S, T, F, F0, I, D, B = c_str, c_text, c_float, c_float0, c_int, c_date, c_bool
 
 EDITABLE = {
@@ -271,10 +322,11 @@ def save_record(kind, record_id):
     _, fields, check = spec
 
     data = request.get_json(silent=True) or {}
+    model = spec[0]
     try:
         for name, coerce in fields.items():
             if name in data:                      # absent means leave as is
-                setattr(inst, name, coerce(data[name]))
+                setattr(inst, name, _checked(kind, model, name, coerce(data[name])))
 
         hook = HOOKS_IN.get(kind)
         if hook:
