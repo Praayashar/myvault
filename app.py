@@ -83,7 +83,9 @@ def create_app():
                     conn.execute(db.text("""
                         ALTER TABLE investments
                         ADD COLUMN IF NOT EXISTS deposit_number VARCHAR(60),
-                        ADD COLUMN IF NOT EXISTS payout_type VARCHAR(20) DEFAULT 'cumulative';
+                        ADD COLUMN IF NOT EXISTS payout_type VARCHAR(20) DEFAULT 'cumulative',
+                        ADD COLUMN IF NOT EXISTS monthly_amount DOUBLE PRECISION,
+                        ADD COLUMN IF NOT EXISTS tenure_months INTEGER;
                     """))
                     conn.execute(db.text(
                         "UPDATE investments SET payout_type = 'cumulative' "

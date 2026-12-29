@@ -1,6 +1,6 @@
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
-from datetime import datetime
+from datetime import datetime, date
 
 db = SQLAlchemy()
 
@@ -94,6 +94,12 @@ class Investment(db.Model):
     bank_name = db.Column(db.String(100))
     deposit_number = db.Column(db.String(60))      # FD / RD receipt or account number
 
+    # A recurring deposit is a fixed amount paid in every month, not one lump
+    # sum, so it needs its own two fields. principal then holds the total that
+    # will have been paid in by the end of the term.
+    monthly_amount = db.Column(db.Float)           # RD only: the instalment
+    tenure_months = db.Column(db.Integer)          # RD only: how many months
+
     # How the interest reaches you.
     #   cumulative  - interest is reinvested, you get a larger sum at maturity
     #   quarterly / monthly / half_yearly / annual - interest is paid out as it
@@ -135,6 +141,57 @@ class Investment(db.Model):
     @property
     def total_payout_interest(self):
         return round(self.payout_amount * self.payouts_over_term, 2)
+
+    # ---- Recurring deposits ------------------------------------------------
+    @property
+    def is_rd(self):
+        return (self.type or '').upper() == 'RD'
+
+    @property
+    def rd_ready(self):
+        """True once the instalment and tenure are both known. Rows saved
+        before the RD form existed hold a lump sum instead, and need to be
+        reopened and entered properly."""
+        return bool(self.is_rd and self.monthly_amount and self.tenure_months)
+
+    @property
+    def rd_months_paid(self):
+        """Instalments gone in so far, never more than the full tenure."""
+        if not self.rd_ready or not self.start_date:
+            return 0
+        today = date.today()
+        months = ((today.year - self.start_date.year) * 12
+                  + today.month - self.start_date.month)
+        if today.day >= self.start_date.day:
+            months += 1
+        return max(0, min(months, self.tenure_months))
+
+    @property
+    def rd_deposited(self):
+        """Money actually paid in up to today."""
+        return round((self.monthly_amount or 0) * self.rd_months_paid, 2)
+
+    @property
+    def rd_total_deposit(self):
+        """Money that will have been paid in by the maturity date."""
+        return round((self.monthly_amount or 0) * (self.tenure_months or 0), 2)
+
+    @property
+    def invested_now(self):
+        """What is in this deposit today. An FD is in from day one; an RD
+        builds up one instalment at a time."""
+        if self.is_rd and self.rd_ready:
+            return self.rd_deposited
+        return self.principal or 0
+
+    @property
+    def expected_interest(self):
+        """Interest the deposit earns over its whole term, measured against
+        everything paid into it rather than against today's balance."""
+        if not self.is_cumulative:
+            return 0
+        base = self.rd_total_deposit if (self.is_rd and self.rd_ready) else (self.principal or 0)
+        return round((self.maturity_amount or base) - base, 2)
 
     @property
     def amount_at_maturity(self):

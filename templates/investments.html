@@ -71,12 +71,14 @@
     </div>
     <datalist id="mvPeople">{% for n in mv_people() %}<option value="{{ n }}">{% endfor %}</datalist>
     <datalist id="mvBanks">{% for b in mv_banks() %}<option value="{{ b }}">{% endfor %}</datalist>
-    <div class="form-group"><label>Principal Amount (₹)</label><input type="number" id="inv-principal" placeholder="0.00"></div>
+    <div class="form-group" id="wrap-principal"><label>Principal Amount (₹)</label><input type="number" id="inv-principal" placeholder="0.00"></div>
+    <div class="form-group hidden" id="wrap-monthly"><label>Monthly Instalment (₹)</label><input type="number" id="inv-monthly" placeholder="Paid every month"></div>
+    <div class="form-group hidden" id="wrap-tenure"><label>Tenure (months)</label><input type="number" id="inv-tenure" placeholder="e.g. 12, 24, 36" step="1" min="1"></div>
     <div class="form-group"><label>Interest Rate (%)</label><input type="number" id="inv-rate" placeholder="e.g. 7.5" step="0.1"></div>
     <div class="form-group"><label>Start Date</label><input type="date" id="inv-start"></div>
-    <div class="form-group"><label>Maturity Date</label><input type="date" id="inv-maturity"></div>
-    <div class="form-group"><label>Deposit / Account Number</label><input type="text" id="inv-deposit" placeholder="From the FD receipt"></div>
-    <div class="form-group"><label>Interest Payout</label>
+    <div class="form-group" id="wrap-maturity"><label>Maturity Date</label><input type="date" id="inv-maturity"></div>
+    <div class="form-group"><label>Deposit / Account Number</label><input type="text" id="inv-deposit" placeholder="From the deposit receipt"></div>
+    <div class="form-group" id="wrap-payout"><label>Interest Payout</label>
       <select id="inv-payout">
         <option value="cumulative">Cumulative (reinvested, paid at maturity)</option>
         <option value="quarterly">Quarterly payout</option>
@@ -164,16 +166,27 @@
             <div class="item-title">{{ inv.name }}</div>
             <div class="item-sub">{{ inv.bank_name or 'Bank' }} · {{ inv.interest_rate }}% p.a.</div>
           </div>
-          <div class="item-amount text-green">₹{{ "{:,.0f}".format(inv.principal) }}/mo</div>
+          <div class="item-amount text-green">
+            {% if inv.rd_ready %}₹{{ "{:,.0f}".format(inv.monthly_amount) }}/mo{% else %}₹{{ "{:,.0f}".format(inv.principal) }}{% endif %}
+          </div>
         </div>
+        {% if not inv.rd_ready %}
+        <div class="item-sub" style="margin:6px 0;padding:8px 10px;border-radius:8px;background:#FDF3E7;color:#8A5A00;">
+          This RD was saved before the proper RD form existed, so the amount above is a lump sum and the
+          maturity figure is not right for a recurring deposit. Tap Edit and enter the monthly instalment
+          and the tenure in months.
+        </div>
+        {% endif %}
         <div class="inv-details">
           {% if inv.deposit_number %}<span class="detail-pill">No: {{ inv.deposit_number }}</span>{% endif %}
-          {% if inv.maturity_date %}<span class="detail-pill {{ 'pill-red' if days_left and days_left <= 30 else '' }}">Matures: {{ inv.maturity_date.strftime('%d %b %Y') }}</span>{% endif %}
-          {% if inv.is_cumulative %}
-            {% if inv.maturity_amount %}<span class="detail-pill pill-green">Expected: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
-          {% else %}
-            <span class="detail-pill pill-green">₹{{ "{:,.0f}".format(inv.payout_amount) }} {{ inv.payout_label }}</span>
+          {% if inv.rd_ready %}
+            <span class="detail-pill">Start: {{ inv.start_date.strftime('%d %b %Y') }}</span>
+            <span class="detail-pill">Term: {{ inv.tenure_months }} months</span>
+            <span class="detail-pill">Paid in: ₹{{ "{:,.0f}".format(inv.rd_deposited) }} of ₹{{ "{:,.0f}".format(inv.rd_total_deposit) }} ({{ inv.rd_months_paid }}/{{ inv.tenure_months }})</span>
           {% endif %}
+          {% if inv.maturity_date %}<span class="detail-pill {{ 'pill-red' if days_left and days_left <= 30 else '' }}">Matures: {{ inv.maturity_date.strftime('%d %b %Y') }}</span>{% endif %}
+          {% if inv.maturity_amount %}<span class="detail-pill pill-green">Maturity: ₹{{ "{:,.0f}".format(inv.maturity_amount) }}</span>{% endif %}
+          {% if inv.rd_ready and inv.expected_interest %}<span class="detail-pill pill-green">Interest: ₹{{ "{:,.0f}".format(inv.expected_interest) }}</span>{% endif %}
         </div>
         {% if inv.notes %}<div class="item-sub" style="margin-top:4px;">📝 {{ inv.notes }}</div>{% endif %}
         <div class="inv-actions">
@@ -295,8 +308,8 @@ function closeInvForm() {
   document.getElementById('showAddInv').classList.remove('hidden');
   document.getElementById('addInvForm').classList.add('hidden');
   document.getElementById('submitInv').textContent = 'Add';
-  ['inv-name','inv-bank','inv-principal','inv-rate','inv-start','inv-maturity',
-   'inv-mat-amount','inv-deposit','inv-notes'].forEach(id =>
+  ['inv-name','inv-bank','inv-principal','inv-monthly','inv-tenure','inv-rate',
+   'inv-start','inv-maturity','inv-mat-amount','inv-deposit','inv-notes'].forEach(id =>
      document.getElementById(id).value = '');
   document.getElementById('inv-type').value = 'FD';
   document.getElementById('inv-payout').value = 'cumulative';
@@ -337,7 +350,31 @@ function mvTerm(startStr, matStr) {
   return { quarters, leftoverDays, totalDays, label };
 }
 
-// Live working so the figure can be checked against the FD receipt before saving
+// A recurring deposit is a fixed amount paid in every month for a set number
+// of months, so it asks for an instalment and a tenure instead of a lump sum
+// and a maturity date. Its maturity date follows from the tenure, and banks do
+// not pay RD interest out, so neither box is shown.
+function applyInvType() {
+  const isRD = document.getElementById('inv-type').value === 'RD';
+  document.getElementById('wrap-principal').classList.toggle('hidden', isRD);
+  document.getElementById('wrap-monthly').classList.toggle('hidden', !isRD);
+  document.getElementById('wrap-tenure').classList.toggle('hidden', !isRD);
+  document.getElementById('wrap-maturity').classList.toggle('hidden', isRD);
+  document.getElementById('wrap-payout').classList.toggle('hidden', isRD);
+  if (isRD) document.getElementById('inv-payout').value = 'cumulative';
+  recalcInv();
+}
+document.getElementById('inv-type').addEventListener('change', applyInvType);
+
+// Maturity of a recurring deposit, the same formula the server uses:
+//   M = R x [(1+i)^n - 1] / [1 - (1+i)^(-1/3)],  i = rate/400, n = months/3
+function mvRD(monthly, rate, months) {
+  if (!monthly || !rate || !months) return null;
+  const i = rate / 400, n = months / 3;
+  return monthly * (Math.pow(1 + i, n) - 1) / (1 - Math.pow(1 + i, -1 / 3));
+}
+
+// Live working so the figure can be checked against the receipt before saving
 function recalcInv() {
   const P = parseFloat(document.getElementById('inv-principal').value) || 0;
   const r = parseFloat(document.getElementById('inv-rate').value) || 0;
@@ -347,14 +384,34 @@ function recalcInv() {
   const box = document.getElementById('inv-calc');
   const txt = document.getElementById('inv-calc-text');
   const matWrap = document.getElementById('inv-mat-wrap');
+  const isRD = document.getElementById('inv-type').value === 'RD';
 
   // A payout deposit has no maturity figure to type in
-  matWrap.style.display = (payout === 'cumulative') ? '' : 'none';
+  matWrap.style.display = (payout === 'cumulative' || isRD) ? '' : 'none';
+
+  const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
+
+  if (isRD) {
+    const monthly = parseFloat(document.getElementById('inv-monthly').value) || 0;
+    const months = parseInt(document.getElementById('inv-tenure').value, 10) || 0;
+    if (!monthly || !r || !months) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const paidIn = monthly * months;
+    const M = mvRD(monthly, r, months);
+    const yrs = Math.floor(months / 12), mth = months % 12;
+    const termTxt = (yrs ? yrs + ' year' + (yrs === 1 ? '' : 's') : '') +
+                    (yrs && mth ? ' ' : '') +
+                    (mth ? mth + ' month' + (mth === 1 ? '' : 's') : '');
+    txt.innerHTML = '<strong>At maturity: ' + fmt(M) + '</strong><br>' +
+      '<span style="color:var(--text-muted);font-size:13px;">' +
+      fmt(monthly) + ' a month for ' + months + ' months is ' + fmt(paidIn) + ' paid in<br>' +
+      'Interest ' + fmt(M - paidIn) + ' over ' + termTxt + ', compounded quarterly<br>' +
+      'Each instalment earns only for the months it stays in</span>';
+    return;
+  }
 
   if (!P || !r) { box.style.display = 'none'; return; }
   box.style.display = '';
-
-  const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
   if (payout === 'cumulative') {
     if (!start || !mat) {
@@ -392,7 +449,7 @@ function recalcInv() {
       fmt(P) + ' principal returned at maturity, nothing more</span>';
   }
 }
-['inv-principal','inv-rate','inv-start','inv-maturity'].forEach(id =>
+['inv-principal','inv-monthly','inv-tenure','inv-rate','inv-start','inv-maturity'].forEach(id =>
   document.getElementById(id).addEventListener('input', recalcInv));
 document.getElementById('inv-payout').addEventListener('change', recalcInv);
 
@@ -406,6 +463,8 @@ async function editInv(id) {
   document.getElementById('inv-name').value = d.name || '';
   document.getElementById('inv-bank').value = d.bank_name || '';
   document.getElementById('inv-principal').value = d.principal ?? '';
+  document.getElementById('inv-monthly').value = d.monthly_amount ?? '';
+  document.getElementById('inv-tenure').value = d.tenure_months ?? '';
   document.getElementById('inv-rate').value = d.interest_rate ?? '';
   document.getElementById('inv-start').value = d.start_date || '';
   document.getElementById('inv-maturity').value = d.maturity_date || '';
@@ -414,15 +473,27 @@ async function editInv(id) {
   document.getElementById('inv-payout').value = d.payout_type || 'cumulative';
   document.getElementById('inv-notes').value = d.notes || '';
   document.getElementById('submitInv').textContent = 'Save Changes';
+  applyInvType();
   openInvForm();
   document.getElementById('addInvForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 document.getElementById('submitInv').addEventListener('click', async (ev) => {
   const name = document.getElementById('inv-name').value.trim();
+  const type = document.getElementById('inv-type').value;
+  const isRD = type === 'RD';
   const principal = document.getElementById('inv-principal').value;
+  const monthly = document.getElementById('inv-monthly').value;
+  const tenure = document.getElementById('inv-tenure').value;
   if (!name) { window.myvaultShowError('Please enter a name.'); return; }
-  if (!principal || parseFloat(principal) <= 0) {
+  if (isRD) {
+    if (!monthly || parseFloat(monthly) <= 0) {
+      window.myvaultShowError('Please enter the monthly instalment.'); return;
+    }
+    if (!tenure || parseInt(tenure, 10) < 1) {
+      window.myvaultShowError('Please enter the tenure in months.'); return;
+    }
+  } else if (!principal || parseFloat(principal) <= 0) {
     window.myvaultShowError('Please enter the principal amount.'); return;
   }
   ev.target.disabled = true;
@@ -430,8 +501,9 @@ document.getElementById('submitInv').addEventListener('click', async (ev) => {
   const res = await fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      type: document.getElementById('inv-type').value,
-      name, principal,
+      type, name, principal,
+      monthly_amount: monthly,
+      tenure_months: tenure,
       bank_name: document.getElementById('inv-bank').value,
       interest_rate: document.getElementById('inv-rate').value || 0,
       start_date: document.getElementById('inv-start').value,

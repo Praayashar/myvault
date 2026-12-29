@@ -17,7 +17,7 @@ def index():
     mfs = [i for i in all_inv if i.type == 'MF']
 
     active = [i for i in all_inv if i.is_active]
-    total_invested = sum(i.principal for i in active)
+    total_invested = sum(i.invested_now for i in active)
     # A payout deposit returns the principal only. Its interest already reached
     # the bank account quarter by quarter, so counting it here would show money
     # arriving twice.
@@ -38,7 +38,7 @@ def index():
         today=today, fds=fds, rds=rds, mfs=mfs,
         total_invested=total_invested,
         total_maturity=total_maturity,
-        expected_returns=total_maturity - total_invested,
+        expected_returns=sum(i.expected_interest for i in active),
         total_payout_interest=total_payout_interest,
         goals=goals,
         total_goal_target=total_goal_target,
@@ -125,25 +125,70 @@ def _maturity_for(principal, rate, start, maturity, payout_type):
     return round(amount, 2)
 
 
+def _rd_maturity(monthly, rate, months):
+    """Maturity of a recurring deposit, the way Indian banks work it out.
+
+        M = R x [(1+i)^n - 1] / [1 - (1+i)^(-1/3)]
+
+    with i the quarterly rate (yearly rate / 400) and n the number of
+    quarters (months / 3). Each instalment earns compound interest only for
+    the months it actually stays in the deposit, which is why an RD is worth
+    less than the same total sitting as a lump sum for the full term.
+
+    Checked against published bank calculators: 5,000 a month for 36 months
+    at 7% gives 2,00,686, and 5,000 a month for 12 months at 8% gives 62,647.
+    """
+    if not (monthly and rate and months):
+        return None
+    i = rate / 400.0
+    n = months / 3.0
+    return round(monthly * ((1 + i) ** n - 1) / (1 - (1 + i) ** (-1 / 3.0)), 2)
+
+
 def _apply_fields(inv, data):
     """Read the form into an Investment. Shared by add and edit so the two
     cannot drift apart."""
+    inv.type = (data['type'] or '').strip()
+    is_rd = inv.type.upper() == 'RD'
+
     payout_type = (data.get('payout_type') or 'cumulative').strip()
     if payout_type not in PAYOUT_TYPES:
         payout_type = 'cumulative'
+    # A recurring deposit always reinvests; banks do not pay RD interest out.
+    if is_rd:
+        payout_type = 'cumulative'
 
-    principal = float(data['principal'])
-    if principal <= 0:
-        raise ValueError('Principal must be more than 0.')
-
-    inv.type = data['type']
-    inv.name = (data['name'] or '').strip()
-    inv.principal = principal
-    inv.interest_rate = float(data.get('interest_rate') or 0)
     inv.start_date = (datetime.strptime(data['start_date'], '%Y-%m-%d').date()
                       if data.get('start_date') else date.today())
-    inv.maturity_date = (datetime.strptime(data['maturity_date'], '%Y-%m-%d').date()
-                         if data.get('maturity_date') else None)
+
+    if is_rd:
+        monthly = float(data.get('monthly_amount') or 0)
+        if monthly <= 0:
+            raise ValueError('Monthly instalment must be more than 0.')
+        tenure = int(float(data.get('tenure_months') or 0))
+        if tenure < 1:
+            raise ValueError('Tenure must be at least 1 month.')
+        if tenure > 240:
+            raise ValueError('Tenure looks too long. Enter the number of months.')
+        inv.monthly_amount = monthly
+        inv.tenure_months = tenure
+        # principal carries the full amount that will be paid in, so anything
+        # that already reads principal keeps working.
+        inv.principal = round(monthly * tenure, 2)
+        # The maturity date follows from the tenure, so it is not asked for.
+        inv.maturity_date = add_months(inv.start_date, tenure)
+    else:
+        principal = float(data['principal'])
+        if principal <= 0:
+            raise ValueError('Principal must be more than 0.')
+        inv.principal = principal
+        inv.monthly_amount = None
+        inv.tenure_months = None
+        inv.maturity_date = (datetime.strptime(data['maturity_date'], '%Y-%m-%d').date()
+                             if data.get('maturity_date') else None)
+
+    inv.name = (data['name'] or '').strip()
+    inv.interest_rate = float(data.get('interest_rate') or 0)
     inv.bank_name = (data.get('bank_name') or '').strip()
     inv.deposit_number = (data.get('deposit_number') or '').strip() or None
     inv.payout_type = payout_type
@@ -157,6 +202,10 @@ def _apply_fields(inv, data):
         inv.maturity_amount = None          # nothing to show, principal comes back
     elif typed:
         inv.maturity_amount = typed
+    elif is_rd:
+        inv.maturity_amount = _rd_maturity(
+            inv.monthly_amount, inv.interest_rate, inv.tenure_months
+        )
     else:
         inv.maturity_amount = _maturity_for(
             inv.principal, inv.interest_rate, inv.start_date,
@@ -200,6 +249,8 @@ def get_investment(id):
         'maturity_amount': inv.maturity_amount,
         'bank_name': inv.bank_name or '',
         'deposit_number': inv.deposit_number or '',
+        'monthly_amount': inv.monthly_amount,
+        'tenure_months': inv.tenure_months,
         'payout_type': inv.payout_type or 'cumulative',
         'notes': inv.notes or '',
     }})
